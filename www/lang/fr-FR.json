@@ -46,7 +46,7 @@
     "about.persona": "Identité, personnalité, comportement, humeur et présence sont maintenus comme un état cohérent plutôt que reconstruits à chaque message.",
     "about.memory": "Souvenirs persistants, contexte conversationnel, goûts, événements et protections anti-répétition assurent une continuité au-delà d'une seule session.",
     "about.temporal": "Holophone suit le temps écoulé, les rythmes de vie, les activités et les changements d'état afin que plusieurs heures ou plusieurs jours aient un sens.",
-    "about.interaction": "Texte, voix, images, musique, Braindance, Refuge et interactions structurées sont coordonnés autour de la même persona.",
+    "about.interaction": "Texte, voix, images, musique, HoloDream, Refuge et interactions structurées sont coordonnés autour de la même persona.",
     "about.initiative": "La persona peut prendre l'initiative selon son contexte, son activité et ses états internes — ou décider qu'elle n'a aucune raison pertinente d'intervenir.",
     "about.privacy": "Stockage local, verrouillage, protection de l'aperçu Android, sauvegardes contrôlées et secrets configurés localement par l'utilisateur.",
     "about.dataTitle": "Architecture des données",
