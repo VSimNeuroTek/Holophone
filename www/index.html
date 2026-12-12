@@ -1252,21 +1252,6 @@ html.h351-no-avatar-lines .face .grid{display:none!important}
   <div class="cfg" id="idBody"></div>
  </div>
 
- <!-- AVATARS -->
- <div id="screenAv" class="hide" style="flex:1;display:flex;flex-direction:column;min-height:0">
-  <div class="title">Avatars<small id="cfgCount">—</small><button class="iconbtn" id="avBack">✕</button></div>
-  <div class="cfg">
-   <div class="note">Un visuel est tiré au hasard à chaque nouvelle conversation. GIF et WebP animés s'animent seuls ; les MP4 et WebM jouent en boucle, sans son.</div>
-   <button class="opt" id="pickFile">Choisir des fichiers…</button>
-   <input type="file" id="fileIn" accept="image/*,video/mp4,video/webm" class="hide" multiple>
-   <div class="ok" id="cfgMsg"></div>
-   <div class="sect">Ou par lien</div>
-   <input class="txtin" id="urlIn" type="url" inputmode="url" placeholder="https://… .gif">
-   <button class="mini g" id="addUrl">Ajouter le lien</button>
-   <div class="sect">Dans le tirage</div>
-   <div id="cfgList" style="display:flex;flex-direction:column;gap:9px"></div>
-  </div>
- </div>
 
  <!-- ESPRIT / MEMORIES CONSTELLATIONS -->
  <div id="screenPersona" class="hide" style="flex:1;display:flex;flex-direction:column;min-height:0">
@@ -4495,8 +4480,7 @@ function refreshSys(){
  if($('#bdReplayState')){const n=bdReplayMeta(c).length;$('#bdReplayState').textContent=n?n+' replay'+(n>1?'s':''):'aucun replay';}
  if($('#actCfgState'))$('#actCfgState').textContent=allActions().length+' interaction'+(allActions().length>1?'s':'')+' · '+ACTCFG.categories.length+' catégories';
  if($('#sceneSpeechState')){const sc=sceneSpeechCfg();$('#sceneSpeechState').textContent=sc.wps.toFixed(sc.wps%1?1:0)+' mots/s · mot à mot';}
- $('#avCount').textContent=c.av.length+' visuel'+(c.av.length>1?'s':'')+
-  (c.av.filter(a=>a.mood||a.nu).length?' · '+c.av.filter(a=>a.mood||a.nu).length+' assigné(s)':'');
+ $('#avCount').textContent=window.PortraitStudio&&PortraitStudio.neutral(c)?'Portrait neutre · '+PortraitStudio.count(c)+' / '+FAM.length+' expressions':'Créer les portraits';
  $('#galState').textContent=c.gal.length?c.gal.length+' image'+(c.gal.length>1?'s':''):'selfies uniquement';
  const nb=c.bd.length,nm=(c.mus||[]).length;
  $('#bdState').textContent=[nb?nb+' vidéo'+(nb>1?'s':''):'',nm?nm+' morceau'+(nm>1?'x':''):'']
@@ -7070,116 +7054,6 @@ async function callModel(sys,hist,prov,model,key,opts){
  if(!out)throw new Error('réponse vide du modèle');
  return out;
 }
-
-/* ===================== AVATARS (par contact) ===================== */
-$('#goAvatars').onclick=()=>{show($('#screenAv'));buildCfg()};
-$('#avBack').onclick=()=>{show($('#screenSys'));refreshSys()};
-const cfgList=$('#cfgList'),cfgMsg=$('#cfgMsg');
-const alabel=a=>a.fid?(a.name||'fichier local'):String(a.src).replace(/^https?:\/\//,'').slice(0,42);
-function buildCfg(){
- const c=C();
- const nm=c.av.filter(a=>a.mood||a.nu).length;
- $('#cfgCount').textContent=c.av.length+' visuels · '+nm+' assigné'+(nm>1?'s':'');
- cfgList.innerHTML='';
- c.av.forEach((a,i)=>{
-  const [px,py]=(a.pos||'50% 35%').split(' ').map(v=>parseInt(v)||50);
-  const card=document.createElement('div');card.className='card h';
-  card.innerHTML=`<div class="face"></div><div class="ctl"><div class="nm"></div>
-    <select class="fam"></select><select class="nu"></select>
-    <div class="slid"><span>Int.</span><input type="range" class="lmin" min="1" max="5" value="${a.lmin||1}"></div>
-    <div class="slid"><span>à</span><input type="range" class="lmax" min="1" max="5" value="${a.lmax||5}"></div>
-    <div class="hint lvtxt"></div>
-    <div class="slid"><span>X</span><input type="range" class="px" min="0" max="100" value="${px}"></div>
-    <div class="slid"><span>Y</span><input type="range" class="py" min="0" max="100" value="${py}"></div>
-    <div class="slid"><span>Zoom</span><input type="range" class="az" min="100" max="240" value="${Math.round((a.zoom||1)*100)}"></div>
-    <div class="hint aztxt"></div>
-    <button class="mini">Retirer</button></div>`;
-  const fs=card.querySelector('.fam'),ns=card.querySelector('.nu'),lv=card.querySelector('.lvtxt');
-  const o0=document.createElement('option');o0.value='';o0.textContent='— toute humeur —';fs.appendChild(o0);
-  FAM.forEach(f=>{const o=document.createElement('option');o.value=f[0];
-   const nb=c.av.filter((x,xi)=>xi!==i&&x.mood===f[0]).length;
-   o.textContent=f[1]+(nb?' ('+nb+')':'');
-   if(a.mood===f[0])o.selected=true;fs.appendChild(o)});
-  function fillNu(){
-   ns.innerHTML='';
-   const n0=document.createElement('option');n0.value='';n0.textContent='— toute la famille —';ns.appendChild(n0);
-   if(!a.mood){ns.disabled=true;return}
-   ns.disabled=false;
-   Object.keys(NU).filter(n=>NU[n]===a.mood).forEach(n=>{
-    const o=document.createElement('option');o.value=n;o.textContent=nuLabel(n);
-    if(a.nu===n)o.selected=true;ns.appendChild(o)});
-  }
-  function fillLv(){
-   const mn=a.lmin||1,mx=a.lmax||5;
-   lv.textContent=mn===1&&mx===5?'toutes intensités'
-    :(mn===mx?'seulement quand c\'est '+lvlName(mn):'de '+lvlName(mn)+' à '+lvlName(mx));
-  }
-  fillNu();fillLv();
-  fs.onchange=()=>{a.mood=fs.value;a.nu='';saveContacts();fillNu();buildCfg()};
-  ns.onchange=()=>{a.nu=ns.value;saveContacts()};
-  const lmin=card.querySelector('.lmin'),lmax=card.querySelector('.lmax');
-  lmin.oninput=()=>{a.lmin=+lmin.value;if((a.lmax||5)<a.lmin){a.lmax=a.lmin;lmax.value=a.lmin}saveContacts();fillLv()};
-  lmax.oninput=()=>{a.lmax=+lmax.value;if((a.lmin||1)>a.lmax){a.lmin=a.lmax;lmin.value=a.lmax}saveContacts();fillLv()};
-  const f=card.querySelector('.face');
-  paintFace(f,c.av,i,false,c.first);
-  card.querySelector('.nm').textContent=alabel(a);
-  const px2=card.querySelector('.px'),py2=card.querySelector('.py');
-  const az=card.querySelector('.az'),aztxt=card.querySelector('.aztxt');
-  const move=()=>{a.pos=px2.value+'% '+py2.value+'%';
-   const m=f.firstChild;if(m)m.style.objectPosition=a.pos;saveContacts()};
-  const zoom=()=>{a.zoom=Math.max(1,Math.min(2.4,+az.value/100));
-   aztxt.textContent='zoom '+Math.round(a.zoom*100)+' %';
-   const m=f.firstChild;if(m){m.style.setProperty('--az',a.zoom);m.style.transform='scale('+a.zoom+')'}saveContacts()};
-  aztxt.textContent='zoom '+Math.round((a.zoom||1)*100)+' %';
-  px2.oninput=move;py2.oninput=move;az.oninput=zoom;
-  f.onclick=()=>{if(f._src)openZoom(f._src,f._vid,'aperçu original · toucher pour fermer')};
-  card.querySelector('.ctl > button.mini').onclick=()=>askConfirm(
-   'Retirer ce visuel ?',
-   'L\'image est effacée de l\'application. Ses réglages d\'humeur partent avec.',
-   'Retirer',
-   async()=>{if(a.fid){try{await idbDel(a.fid)}catch(e){}}
-    c.av.splice(i,1);await saveContacts();buildCfg()});
-  cfgList.appendChild(card);
- });
- if(!c.av.length){
-  const e=document.createElement('div');e.className='empty';
-  e.textContent='Aucun visuel. Ajoute au moins une image : c\'est son visage dans les conversations.';
-  cfgList.appendChild(e);
- }
- cfgList.appendChild(saveRow());
-}
-$('#pickFile').onclick=()=>$('#fileIn').click();
-$('#fileIn').onchange=async e=>{
- const c=C();
- for(const f of e.target.files){
-  const kind=/^video\//.test(f.type)?'video':'image';
-  try{
-   const r=await storeBlob(f);
-   c.av.push({fid:r.fid,name:f.name,src:r.src,kind,pos:'50% 32%',zoom:1,
-    tick:'·'+String(c.av.length+1).padStart(2,'0')});
-   flash(cfgMsg,f.name+' copié dans l\'application ('+Math.round(r.size/1024)+' Ko). Tu peux supprimer l\'original.','var(--teal)',15000);
-  }catch(err){
-   c.av.push({src:URL.createObjectURL(f),kind,pos:'50% 32%',zoom:1,tick:'··'});
-   flash(cfgMsg,f.name+' ajouté mais NON copié — il disparaîtra à la fermeture. '+(err.message||''),'var(--magenta)',20000);
-  }
- }
- await saveContacts();buildCfg();e.target.value='';
-};
-$('#addUrl').onclick=async()=>{
- const c=C(),v=$('#urlIn').value.trim();
- if(!v){flash(cfgMsg,'Colle un lien.','var(--magenta)');return}
- flash(cfgMsg,'Rapatriement…','var(--teal)',30000);
- try{
-  const r=await storeFromUrl(v);
-  c.av.push({fid:r.fid,name:v.split('/').pop(),src:r.src,
-   kind:/\.(mp4|webm|mov)(\?|$)/i.test(v)?'video':'image',pos:'50% 32%',tick:'··'});
-  flash(cfgMsg,'Image copiée dans l\'application ('+Math.round(r.size/1024)+' Ko).','var(--teal)',15000);
- }catch(err){
-  c.av.push({src:v,kind:'image',pos:'50% 32%',zoom:1,tick:'··'});
-  flash(cfgMsg,'Lien ajouté, mais l\'image reste hébergée ailleurs — elle disparaîtra si le site la retire.','var(--magenta)',20000);
- }
- await saveContacts();$('#urlIn').value='';buildCfg();
-};
 
 /* ===================== PERSONNALITÉ ===================== */
 $('#goPersona').onclick=()=>{show($('#screenPersona'));buildPersona()};
@@ -9861,7 +9735,7 @@ $('#ctFile').onchange=async e=>{
   }catch(err){bilan.push(f.name+' — '+(err.message||err))}
  }
  if(images){
-  await saveContacts();buildCfg();buildGal();refreshSys();
+  await saveContacts();buildGal();refreshSys();
   bilan.unshift(images+' visuel'+(images>1?'s':'')+' ajouté'+(images>1?'s':'')+' à '+(C().first||'elle')+'.');
  }
  if(bilan.length)flash(M,bilan.join('\n'),images?'var(--teal)':'var(--magenta)',90000);

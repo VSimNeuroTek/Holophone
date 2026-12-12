@@ -10,6 +10,7 @@ const assert=require('node:assert/strict');
   await p.goto('http://127.0.0.1:8272');
   await p.waitForFunction(()=>bootReady);
   await p.waitForTimeout(1400);
+  await p.click('#warnGo');
   await p.evaluate(()=>{
    API.keys[API.prov]=API.keys.google='test';
    GEN.max=15;

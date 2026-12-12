@@ -21,3 +21,4 @@
 .portrait-grid button{margin:0;border-top:2px solid var(--tone);overflow:hidden}
 .portrait-grid img{width:100%;border-radius:8px;aspect-ratio:3/4;object-fit:cover}
 .portrait-grid span{display:block;color:var(--tone);font-size:12px;margin-top:5px}
+body:has(#warn.on,#app.preboot) :is(#portraitStudio,#h351Setup){display:none!important}
