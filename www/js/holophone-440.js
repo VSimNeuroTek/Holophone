@@ -4,7 +4,7 @@
 (() => {
   'use strict';
 
-  const H=window.Holo440={version:'4.7.1',decommissioned:{inbox:true,thread:true,importExport:true,backup:true,restore:true,phoneCall:true,legacyMindUi:true}};
+  const H=window.Holo440={version:'4.8.0',decommissioned:{inbox:true,thread:true,importExport:true,backup:true,restore:true,phoneCall:true,legacyMindUi:true}};
   const q=s=>document.querySelector(s);
   const qa=s=>[...document.querySelectorAll(s)];
   const userName=()=>{try{return String((typeof USER!=='undefined'&&USER&&USER.name)||'Utilisateur').trim()||'Utilisateur'}catch(_){return'Utilisateur'}};
@@ -34,7 +34,7 @@
     const hood=q('#goHood');if(hood){const b=hood.querySelector('.tt b'),i=hood.querySelector('.tt i');if(b)b.textContent='Panneau de contrôle';if(i)i.textContent='diagnostic, moteurs, journaux et stockage'}
     const me=q('#goMe .tt b');if(me)me.textContent=userName();
     const presence=q('#presenceMenuLabel');if(presence)presence.textContent='Présence de '+personaName();
-    const id=q('#idState');if(id&&/relation/i.test(id.textContent||''))id.textContent='identité et emploi du temps';
+    const id=q('#idState');if(id&&/relation/i.test(id.textContent||''))id.textContent='identité et apparence';
   }
 
   function moveReboot(){
@@ -130,7 +130,7 @@
   }
 
   function installDiagnostic(){
-    if(typeof makeDiagnostic!=='function'||makeDiagnostic.__h440)return;const base=makeDiagnostic;window.makeDiagnostic=async function(){const d=await base.apply(this,arguments);d.architecture440={version:'4.7.1',principle:'persona-is-the-application',userDisplayName:userName(),personaDisplayName:personaName(),decommissioned:{conversationInbox:true,phoneThread:true,threadJournal:true,contactImportExport:true,fullBackupRestore:true,automaticSnapshots:true,phoneCall:true,legacyMemoryEditors:true},logs:{keptInDiagnostic:true,restorable:false},storage:{conversationStore:'internal-log-and-gemini-session-only'},liveVoice:{provider:'ElevenAgents',sceneIntegrated:true,legacyPhoneCall:false},betterInteractions:{deferredMusic:true,sceneMediaCards:true,musicListenActivity:true,refuge460:false}};return d};window.makeDiagnostic.__h440=true;
+    if(typeof makeDiagnostic!=='function'||makeDiagnostic.__h440)return;const base=makeDiagnostic;window.makeDiagnostic=async function(){const d=await base.apply(this,arguments);d.architecture440={version:'4.8.0',principle:'persona-is-the-application',userDisplayName:userName(),personaDisplayName:personaName(),decommissioned:{conversationInbox:true,phoneThread:true,threadJournal:true,contactImportExport:true,fullBackupRestore:true,automaticSnapshots:true,phoneCall:true,legacyMemoryEditors:true},logs:{keptInDiagnostic:true,restorable:false},storage:{conversationStore:'internal-log-and-gemini-session-only'},liveVoice:{provider:'ElevenAgents',sceneIntegrated:true,legacyPhoneCall:false},betterInteractions:{deferredMusic:true,sceneMediaCards:true,musicListenActivity:true,refuge460:false}};return d};window.makeDiagnostic.__h440=true;
   }
 
   function init(){

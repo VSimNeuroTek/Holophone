@@ -6,7 +6,7 @@
 (() => {
   'use strict';
 
-  const H = window.Holo400 = {version:'4.7.1'};
+  const H = window.Holo400 = {version:'4.8.0'};
   const DAY=86400000;
   const WORLD_LAYOUT='chronology-density-v2';
   const WORLD_BASE_RADIUS=64;
@@ -50,6 +50,11 @@
     return{summary:'Esprit encore en formation. Aucun souvenir assez fort ne définit encore durablement sa manière d’être.',traits,
       values:[],tastes:[],aversions:[],attachments:[],speech:{tone:'',rhythm:'',habits:[]},temperament:{family:'calme',level:2,why:''},selfNarrative:'',updatedAt:0,memoryCount:0};
   }
+  H.setAge=(c,age)=>{
+    const m=ensureMind(c);
+    if(!Number.isInteger(age)||age<22||age>120)throw Error('Âge invalide');
+    if(Number(c.age)!==age){m.birthDate=addYears(Date.now(),-age);c.age=String(age)}
+  };
   function ageYears(c){return Math.max(1,Math.min(120,parseInt(c&&c.age,10)||28))}
   function ageFromBirth(ts){const b=new Date(ts),t=new Date();let a=t.getFullYear()-b.getFullYear();const before=t.getMonth()<b.getMonth()||(t.getMonth()===b.getMonth()&&t.getDate()<b.getDate());if(before)a--;return Math.max(1,Math.min(120,a))}
   function ageAtDate(c,ts){const m=ensureMind(c),b=new Date(Number(m.birthDate)||0),t=new Date(Number(ts)||0);if(!Number.isFinite(b.getTime())||!Number.isFinite(t.getTime()))return null;let a=t.getFullYear()-b.getFullYear();const before=t.getMonth()<b.getMonth()||(t.getMonth()===b.getMonth()&&t.getDate()<b.getDate());if(before)a--;return Math.max(0,Math.min(120,a))}
@@ -100,7 +105,7 @@
     }
     if(Number(m.linkRev||0)!==LINK_REV){rebuildLinks(m);changed=true}
     m.version=MIND_REV;
-    const derivedAge=ageFromBirth(m.birthDate);if(String(c.age||'')!==String(derivedAge)){c.age=String(derivedAge);changed=true}
+    const derivedAge=ageFromBirth(m.birthDate);if((c.age||!c.origin351?.setupPending)&&String(c.age||'')!==String(derivedAge)){c.age=String(derivedAge);changed=true}
     if(changed&&typeof saveContacts==='function')saveContacts().catch(()=>{});
     return m;
   }
@@ -143,7 +148,6 @@
       'Âge déclaré : '+(c.age||''),
       'Sexe / genre : '+(c.sex||''),
       'Orientation : '+(c.orient||''),
-      'Métier / activité factuelle : '+(c.job||''),
       look?'Description physique factuelle : '+clean(look,1800):'',
       (c.facts||'').trim()?'Faits stables explicitement renseignés : '+clean(c.facts,1500):''
     ].filter(Boolean).join('\n');
@@ -604,7 +608,6 @@ Pour values/tastes/aversions/attachments, chaque élément est {"name":"","weigh
     if(typeof bdBaseContext==='function'&&!bdBaseContext.__h400){const base=bdBaseContext;window.bdBaseContext=function(c,conv){const old=c&&c.per,oldJ=c&&c.jrn;if(c){c.per={};c.jrn=Array.isArray(oldJ)?oldJ.filter(e=>e&&e.ty!=='socle'&&e.owner!=='foundation'):oldJ}let out;try{out=base(c,conv)}finally{if(c){c.per=old;c.jrn=oldJ}}return out+mindPrompt(c)};window.bdBaseContext.__h400=true}
     if(typeof maybeMemory==='function'&&!maybeMemory.__h400){window.maybeMemory=async function(c,conv){return autoScan(c,conv)};window.maybeMemory.__h400=true}
     if(typeof buildMood==='function'&&!buildMood.__h400){const base=buildMood;window.buildMood=function(){const r=base.apply(this,arguments);setTimeout(decorateMoodReadOnly,0);return r};window.buildMood.__h400=true}
-    if(typeof buildIdent==='function'&&!buildIdent.__h400){const base=buildIdent;window.buildIdent=function(){ensureMind(C());const r=base.apply(this,arguments);setTimeout(()=>{const B=$q('#idBody');if(!B)return;[...B.querySelectorAll('.lbl')].forEach(l=>{if((l.textContent||'').trim()==='Âge'){const i=l.parentElement&&l.parentElement.querySelector('input'),c=C(),m=ensureMind(c);if(i){const editable=!Number(m.awakenedAt);i.disabled=!editable;i.title=editable?'Définit sa date de naissance avant l’Éveil.':'Âge calculé automatiquement depuis sa date de naissance biographique';if(editable){i.oninput=()=>{const a=Math.max(1,Math.min(120,parseInt(i.value,10)||0));c.age=i.value;if(a){const anchor=Number(m.pendingAnchorAt)||Date.now();m.birthDate=addYears(anchor,-a)}saveContacts()}}}}});const note=[...B.querySelectorAll('.note')].find(n=>/Transmis à chaque message/.test(n.textContent||''));if(note)note.textContent='Âge calculé automatiquement depuis sa date de naissance biographique. Il évolue à chaque anniversaire.'},0);return r};window.buildIdent.__h400=true}
   }
   function resetMindForReboot(c){const prev=ensureMind(c),ambient=copy(prev.ambient||{mode:'none',track:'',auto:false}),anchor=Date.now();c.mind400={version:MIND_REV,awakenedAt:0,pendingAnchorAt:anchor,birthDate:addYears(anchor,-ageYears(c)),memories:[],links:[],constellations:[],spirit:defaultSpirit(),coreSpirit:defaultSpirit(),musicSignals:[],originGeneration:null,lastAutoScanTs:0,lastAutoMessageTs:0,lastIntegratedAt:0,legacyPersonaArchived:true,ambient,camera:{zoom:1},createdAt:anchor};c.aff=[];c.temp='calme';c.fond={fam:'calme',lvl:2}}
   function markAwakenedNow(c,ts){if(!c)return null;const m=ensureMind(c),awake=Number(ts)||Date.now();m.awakenedAt=awake;m.pendingAnchorAt=0;m.birthDate=addYears(awake,-ageYears(c));m.awakenedByConversation=true;m.awakenedConversationTs=awake;return m}
@@ -614,7 +617,7 @@ Pour values/tastes/aversions/attachments, chaque élément est {"name":"","weigh
     ['#goMem','#goAff','#goDeep'].forEach(s=>{const e=$q(s);if(e)e.style.display='none'});
     const rb=$q('#goRebootPersona');if(rb&&window.Holo351&&window.Holo351.fullReboot){rb.onclick=()=>askConfirm('Reboot complet de '+characterName(C())+' ?','Tous ses souvenirs, ses constellations, ses goûts émergents et son esprit acquis seront remis à zéro. Son identité, ses médias, ses réglages et son apparence restent.','Continuer',()=>askConfirm('Confirmer une nouvelle naissance','Tu repasseras par la préparation de sa nouvelle naissance : passé libre à écrire manuellement ou archétype généré, Esprit puis Éveil. La Scène restera inaccessible tant que les prérequis ne sont pas prêts.','REBOOT',async()=>{await window.Holo351.fullReboot()}))}
   }
-  function installDiagnostic(){if(typeof makeDiagnostic!=='function'||makeDiagnostic.__h400)return;const base=makeDiagnostic;window.makeDiagnostic=async function(){const d=await base.apply(this,arguments);d.memoryConstellations={version:'4.7.1',layout:WORLD_LAYOUT,layoutParams:{baseRadius:WORLD_BASE_RADIUS,ageSqrtPx:WORLD_AGE_SQRT_PX,rankGap:WORLD_RANK_GAP,collisionGap:WORLD_COLLISION_GAP},layering:{spirit:'long-term identity from memories',episodes:'exact-source conversational recall',presence:'short-term local state and initiative timing',legacyDepthUi:false,legacyThreads:false,legacyRecall:false,legacyLifeToggle:false,moodyGuard:true},contacts:CONTACTS.map(c=>{const m=ensureMind(c);return{id:c.id,name:characterName(c),awakeningPending:!Number(m.awakenedAt)&&awaitingAwakening(c),awakenedAt:Number(m.awakenedAt)?new Date(m.awakenedAt).toISOString():null,birthDate:isoDay(m.birthDate),birthdayToday:birthdayToday(c),manualWindow:{min:isoDay(manualMinTs(c)),max:isoDay(manualMaxTs(c))},memoryCount:m.memories.length,biographical:m.memories.filter(x=>x.source==='biographical').length,lived:m.memories.filter(x=>x.source==='lived').length,originGeneration:m.originGeneration||null,memories:m.memories.map(x=>({id:x.id,date:isoDay(x.ts),period:x.period,source:x.source,title:x.title,category:x.category,analysisRepair:!!x.analysisRepair,analysisFallback:!!x.analysisFallback,analysis:x.analysis})),links:m.links,constellations:m.constellations,coreSpirit:m.coreSpirit,temperamentDrift:m.temperamentDrift||null,musicSignals:(m.musicSignals||[]).slice(-30),spirit:m.spirit}})};if(Array.isArray(d.contacts))d.contacts.forEach(x=>{if(x&&x.persona){x.personaLegacyInactive=x.persona;delete x.persona}});return d};window.makeDiagnostic.__h400=true}
+  function installDiagnostic(){if(typeof makeDiagnostic!=='function'||makeDiagnostic.__h400)return;const base=makeDiagnostic;window.makeDiagnostic=async function(){const d=await base.apply(this,arguments);d.memoryConstellations={version:'4.8.0',layout:WORLD_LAYOUT,layoutParams:{baseRadius:WORLD_BASE_RADIUS,ageSqrtPx:WORLD_AGE_SQRT_PX,rankGap:WORLD_RANK_GAP,collisionGap:WORLD_COLLISION_GAP},layering:{spirit:'long-term identity from memories',episodes:'exact-source conversational recall',presence:'short-term local state and initiative timing',legacyDepthUi:false,legacyThreads:false,legacyRecall:false,legacyLifeToggle:false,moodyGuard:true},contacts:CONTACTS.map(c=>{const m=ensureMind(c);return{id:c.id,name:characterName(c),awakeningPending:!Number(m.awakenedAt)&&awaitingAwakening(c),awakenedAt:Number(m.awakenedAt)?new Date(m.awakenedAt).toISOString():null,birthDate:isoDay(m.birthDate),birthdayToday:birthdayToday(c),manualWindow:{min:isoDay(manualMinTs(c)),max:isoDay(manualMaxTs(c))},memoryCount:m.memories.length,biographical:m.memories.filter(x=>x.source==='biographical').length,lived:m.memories.filter(x=>x.source==='lived').length,originGeneration:m.originGeneration||null,memories:m.memories.map(x=>({id:x.id,date:isoDay(x.ts),period:x.period,source:x.source,title:x.title,category:x.category,analysisRepair:!!x.analysisRepair,analysisFallback:!!x.analysisFallback,analysis:x.analysis})),links:m.links,constellations:m.constellations,coreSpirit:m.coreSpirit,temperamentDrift:m.temperamentDrift||null,musicSignals:(m.musicSignals||[]).slice(-30),spirit:m.spirit}})};if(Array.isArray(d.contacts))d.contacts.forEach(x=>{if(x&&x.persona){x.personaLegacyInactive=x.persona;delete x.persona}});return d};window.makeDiagnostic.__h400=true}
 
   function init(){
     CONTACTS.forEach(c=>{ensureMind(c);streamlineLegacyLayers(c)});installPromptHooks();installUiHooks();installDiagnostic();buildScreen();

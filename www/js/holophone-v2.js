@@ -3,7 +3,7 @@
    les nouveaux sous-systèmes vivent ici afin de commencer la modularisation. */
 (() => {
   const V2 = window.HolophoneV2 = {
-    version:'4.7.1',
+    version:'4.8.0',
     cfg: { biometric:false, handsFree:false, route:'speaker', autoBackup:false,
       interactionRetentionDays:55, interactionRotateTokens:60000, interactionRotateTurns:110,
       imageContextTtlHours:2 },
@@ -674,8 +674,7 @@
   function emotionLabel(e){if(!e)return'—';return e.nuance?nuLabel(e.nuance):moodName(e.family).toLowerCase()}
 
   function presenceFocus(c,p,life){
-    const sched=schedState(c),f=fondOf(c).fam;
-    if(sched==='sleep')return'repos';if(sched==='work')return'travail';
+    const f=fondOf(c).fam;
     if(f==='triste'||f==='inquiet'||f==='retrait')return'se recentrer';
     if(f==='desir'||f==='tendre')return'proximité';
     if(f==='curieux')return'curiosité';
@@ -686,8 +685,6 @@
   function presenceThought(c,p,life,conv){
     if(conv&&conv.wait&&!conv.wait.closed)return'Elle garde en tête le dernier échange resté en suspens.';
     const focus=p.focus;
-    if(focus==='repos')return'Elle a surtout besoin de récupérer sans forcer la conversation.';
-    if(focus==='travail')return'Une partie de son attention reste prise par ce qu’elle est en train de faire.';
     if(focus==='musique')return'Une envie de musique lui trotte dans la tête.';
     if(focus==='lecture'||focus==='culture')return'Elle est absorbée par quelque chose qui nourrit sa curiosité.';
     if(focus==='se recentrer')return'Elle a besoin d’un peu de calme avant de se disperser.';
@@ -699,8 +696,6 @@
   function presenceMotive(c,p,conv,life){
     const now=Date.now(),lu=lastContactMsg(c,'v'),gap=lu?now-lu.ts:Infinity;
     if(conv&&conv.wait&&!conv.wait.closed)return'attendre ou relancer avec tact, parce qu’un échange est resté ouvert';
-    if(schedState(c)==='sleep')return'ne pas forcer : elle est en période de repos';
-    if(schedState(c)==='work'&&p.autonomy>=65)return'écrire seulement si elle a une vraie raison malgré son activité';
     if(gap>12*3600000&&p.connection>=65)return'prendre de ses nouvelles parce que le silence commence à se faire sentir';
     if(p.curiosity>=75)return'lui poser une question qui l’intéresse vraiment';
     if(String(life&&life.name||'')&&life&&now-Number(life.since||0)<90*60000)return'partir d’un petit détail concret de ce qu’elle est en train de vivre';
@@ -721,18 +716,12 @@
   function lifeHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
   function lifeRnd(c,ts,salt){return(lifeHash(String(c&&c.id||'persona')+'|'+Math.floor(Number(ts||0)/900000)+'|'+String(salt||''))%10000)/10000}
   function lifePickFree(c,ts,prev,salt){const pool=activityPool(ts),choices=pool.filter(x=>x!==prev),list=choices.length?choices:pool;return list[Math.floor(lifeRnd(c,ts,salt||'pick')*Math.max(1,list.length))]||'chez elle'}
-  function lifeScheduledName(c,ts){const st=schedState(c,ts);if(st==='sleep')return'dort';if(st==='work')return c.job?('travaille — '+c.job):'travaille';return''}
-  function lifeBoundary(c,start,state,maxEnd){for(let t=start+15*60000;t<=maxEnd;t+=15*60000){if(schedState(c,t)!==state)return t}return maxEnd}
-  function lifePeek(c,ts,prev){return lifeScheduledName(c,ts)||lifePickFree(c,ts,prev,'next')}
+  function lifePeek(c,ts,prev){return lifePickFree(c,ts,prev,'next')}
   function lifeMakeBlock(c,start,prev){
-    start=Number(start)||nowTs();const st=schedState(c,start),scheduled=lifeScheduledName(c,start);let name=scheduled,end;
-    if(st){end=lifeBoundary(c,start,st,start+12*3600000)}
-    else{
-      name=lifePickFree(c,start,prev,'current');const mins=45+Math.floor(lifeRnd(c,start,'duration')*106);end=start+mins*60000;
-      for(let t=start+15*60000;t<end;t+=15*60000){if(schedState(c,t)){end=t;break}}
-    }
-    if(end<=start)end=start+30*60000;
-    return{version:LIFE_VERSION,name,since:start,until:end,next:lifePeek(c,end,name),kind:st||'free'};
+    start=Number(start)||nowTs();
+    const name=lifePickFree(c,start,prev,'current');
+    const end=start+(45+Math.floor(lifeRnd(c,start,'duration')*106))*60000;
+    return{version:LIFE_VERSION,name,since:start,until:end,next:lifePeek(c,end,name),kind:'free'};
   }
   function lifeRemember(c,b){
     if(!b||!b.name||!b.since)return;const a=lifeTrail(c),last=a[a.length-1];
@@ -747,8 +736,6 @@
       curLife=lifeMakeBlock(c,now,curLife.name||'');created=true;
     }else{
       curLife.version=LIFE_VERSION;
-      const currentSched=schedState(c,now),should=lifeScheduledName(c,now);
-      if((should&&curLife.name!==should&&currentSched!==String(curLife.kind||''))||(!currentSched&&/^(dort|travaille)/.test(String(curLife.name||''))))curLife.until=Math.min(Number(curLife.until)||now,now);
       let guard=0;
       while(Number(curLife.until)<=now&&guard<32){
         completed.push(copy(curLife));lifeRemember(c,curLife);const start=Number(curLife.until)||now;curLife=lifeMakeBlock(c,start,curLife.name);guard++;
@@ -779,12 +766,12 @@
     }
     p.lastObservedAt=now;
     if(!force&&p.updatedAt&&now-p.updatedAt<4*60000){emotionSync(c,conv);return p}
-    const life=updateActivity(c,false),sched=schedState(c),F=famOf(fondOf(c).fam),lu=lastContactMsg(c,'v');
+    const life=updateActivity(c,false),F=famOf(fondOf(c).fam),lu=lastContactMsg(c,'v');
     const gap=lu?Math.max(0,now-lu.ts):24*3600000;
-    let energy=sched==='sleep'?12:sched==='work'?58:(new Date(now).getHours()<8?38:new Date(now).getHours()>23?34:62);energy+=F[4]*18;
+    let energy=(new Date(now).getHours()<8?38:new Date(now).getHours()>23?34:62);energy+=F[4]*18;
     let connection=46+Math.min(28,gap/(12*3600000)*28);if(conv&&conv.wait&&!conv.wait.closed)connection+=8;if(fondOf(c).fam==='tendre'||fondOf(c).fam==='desir')connection+=6;
     let curiosity=52+Math.sin((now/3600000)+(String(c.id||'').length))*13;if(fondOf(c).fam==='curieux')curiosity+=24;if(/lecture|musique|série|film/.test(String(life&&life.name||'')))curiosity+=8;
-    let autonomy=sched==='work'?76:sched==='sleep'?88:52;if(gap<30*60000)autonomy-=12;if(fondOf(c).fam==='retrait')autonomy+=22;if(fondOf(c).fam==='complice'||fondOf(c).fam==='tendre')autonomy-=8;
+    let autonomy=52;if(gap<30*60000)autonomy-=12;if(fondOf(c).fam==='retrait')autonomy+=22;if(fondOf(c).fam==='complice'||fondOf(c).fam==='tendre')autonomy-=8;
     const w=p.updatedAt?.22:1;p.energy=pSmooth(p.energy,energy,w);p.connection=pSmooth(p.connection,connection,w);p.curiosity=pSmooth(p.curiosity,curiosity,w);p.autonomy=pSmooth(p.autonomy,autonomy,w);
     p.focus=presenceFocus(c,p,life);p.thought=presenceThought(c,p,life,conv);p.motive=presenceMotive(c,p,conv,life);p.motiveTs=now;p.updatedAt=now;emotionSync(c,conv);return p;
   }
@@ -794,22 +781,20 @@
   function initiativeDecision(c,conv){
     if(presenceDormant(c))return{allow:false,score:0,reason:'présence en sommeil jusqu’à la fin de l’Éveil',category:'dormant',ts:Date.now()};
     conv=conv||latestConversation(c);const p=presenceUpdate(c,false,conv);if(!p)return{allow:false,score:0,reason:'aucun état disponible',category:'none',ts:Date.now()};
-    const now=Date.now(),lastAny=lastContactMsg(c),gap=lastAny?Math.max(0,now-lastAny.ts):24*3600000,st=schedState(c);let score=45;
+    const now=Date.now(),lastAny=lastContactMsg(c),gap=lastAny?Math.max(0,now-lastAny.ts):24*3600000;let score=45;
     score+=(p.connection-50)*.34+(p.curiosity-50)*.16+(p.energy-50)*.10-(p.autonomy-50)*.22;
     if(gap<45*60000)score-=35;else if(gap<2*3600000)score-=20;else if(gap<5*3600000)score-=8;else if(gap>=10*3600000&&gap<18*3600000)score+=8;else if(gap>=18*3600000)score+=14;
-    if(st==='sleep')score-=100;else if(st==='work')score-=18;
     let lastInit=Number(p.lastInitiativeAt||0);if(lastInit>now+60000){if(!p.nextInitiativeAt)p.nextInitiativeAt=lastInit;p.lastInitiativeAt=0;lastInit=0}const sinceInit=now-lastInit;if(lastInit&&sinceInit<2*3600000)score-=45;else if(lastInit&&sinceInit<5*3600000)score-=20;else if(lastInit&&sinceInit<10*3600000)score-=8;
     if(p.focus==='curiosité')score+=7;if(p.focus==='musique')score+=5;if(p.focus==='proximité')score+=5;if(p.focus==='se recentrer')score-=12;if(p.focus==='repos')score-=30;
     /* 3.3.1 : l'activité influence la présence, mais ne pousse plus à écrire ni à devenir un sujet par défaut. */
     const slot=Math.floor(now/(30*60000)),jitter=(lifeHash(String(c.id||'')+'|initiative|'+slot)%1100)/100-5.5;score+=jitter;score=Math.round(score);
     let category='none',reason='aucune raison assez forte pour interrompre ce qu’elle fait';
-    if(st==='sleep'){category='rest';reason='elle est dans sa période de repos'}
-    else if(gap<45*60000){category='recent';reason='vous venez déjà d’échanger : elle laisse respirer la conversation'}
+    if(gap<45*60000){category='recent';reason='vous venez déjà d’échanger : elle laisse respirer la conversation'}
     else if(p.curiosity>=75){category='curiosity';reason='une vraie curiosité lui donne envie de reprendre un sujet'}
     else if(p.focus==='musique'&&aff(c).some(e=>e.p>0&&e.k==='mus')){category='music';reason='son moment actuel lui fait penser à quelque chose qu’elle aime écouter'}
     else if(gap>=10*3600000&&p.connection>=62){category='contact';reason='le silence commence réellement à se faire sentir et elle a envie de reprendre contact'}
     else if(p.connection>=68){category='contact';reason='elle a une envie simple mais réelle de reprendre le fil'}
-    const allow=score>=55&&st!=='sleep';const d={allow,score,reason,category,ts:now,gapMs:gap};p.lastDecision=d;p.lastDecisionTs=now;return d;
+    const allow=score>=55;const d={allow,score,reason,category,ts:now,gapMs:gap};p.lastDecision=d;p.lastDecisionTs=now;return d;
   }
   function presenceBlock(c,conv){
     if(presenceDormant(c))return'';
@@ -1197,9 +1182,7 @@
   function currentState(c,conv,q){
     const now=Date.now();let s='\n\nREPÈRE TEMPOREL\n'+dateLabel(now)+' · '+hhmm(now)+' · '+partDay(now)+'.';
     if(activityContextNeeded(q)){
-      const st=schedState(c),life=updateActivity(c,false);
-      if(st==='work')s+=' Selon ses horaires, '+characterName(c)+' est normalement au travail'+(c.job?' ('+c.job+')':'')+'.';
-      else if(st==='sleep')s+=' Selon ses horaires, '+characterName(c)+' est normalement en période de sommeil.';
+      const life=updateActivity(c,false);
       if(life&&life.name)s+=' Activité locale estimée : '+life.name+'. Cette donnée est indicative ; ne la transforme pas en récit si elle n’aide pas à répondre.';
     }
     return s;
@@ -1220,7 +1203,9 @@
     let s='IDENTITÉ\nTu es '+J+(c.last?' '+c.last:'')+(c.age?' · '+c.age+' ans':'')+'. Tu échanges avec '+uDesc(c)+'. ';
     const rel=H&&H.relationText?H.relationText(c,U):(c.relation?'Votre relation déclarée : '+c.relation+'. ':'');
     if(rel)s+=rel+' ';
-    if(c.job)s+='Ton métier : '+c.job+'. ';
+    if(c.sex)s+='Sexe : '+c.sex+'. ';
+    if(c.orient)s+='Orientation : '+c.orient+'. ';
+    if(c.studio?.voice)s+='Voix : '+c.studio.voice+'. ';
     s+='Vous êtes deux adultes. Les informations d’âge et d’identité déjà connues sont des faits de contexte, pas des hypothèses à redemander.\n';
     if(USER&&String(USER.description||'').trim())s+='\nÀ PROPOS DE '+U.toUpperCase()+' — description fournie par '+U+'\n'+clipText(USER.description,2200)+'\n';
     if((c.facts||'').trim())s+='\nFAITS STABLES ÉCRITS PAR '+U.toUpperCase()+'\n'+clipText(c.facts,1300)+'\n';
@@ -1595,8 +1580,8 @@
     const d=await baseMakeDiagnostic(),now=Date.now();
     d.v2={config:{...V2.cfg},trace:copy(V2.trace),interactions:copy(V2.interactionStats),conversationStates:CONVS.filter(v=>v&&v.geminiInteractionId).map(v=>({id:v.id,cid:v.cid,interactionId:v.geminiInteractionId,model:v.geminiModel||'',updatedAt:v.geminiUpdatedAt||0,ageMs:v.geminiUpdatedAt?now-v.geminiUpdatedAt:0,turns:(v.geminiTurns||[]).length,lastInputTokens:Number(v.geminiLastInputTokens)||0,rotationCount:Number(v.geminiRotationCount)||0,lastRotation:v.geminiLastRotation||null,imageContextOldestTs:Number(v.geminiImageContextOldestTs)||0,imageContextAgeMs:v.geminiImageContextOldestTs?now-Number(v.geminiImageContextOldestTs):0,imageContextCount:Number(v.geminiImageContextCount)||0})),longMemory:{mode:'local-source-only',segmentation:'anchor-windows-v2',maxSourcesPerEpisode:EP_MAX_SOURCES,backgroundAiCalls:0,recovery:copy(V2.episodeRecovery),contacts:CONTACTS.map(c=>({id:c.id,count:episodes(c).length,episodes:episodes(c).map(ep=>({id:ep.id,convId:ep.convId,fromTs:ep.fromTs,toTs:ep.toTs,importance:ep.importance,tags:ep.tags,origin:ep.origin,sourceCount:(ep.sources||[]).length}))}))},spotifyFeatures:{playlistAuthRev:Number(SPOT.authRev)||0,coop:SPOT.coop?{id:SPOT.coop.id||'',name:SPOT.coop.name||'',collaborative:!!SPOT.coop.collaborative}:null},holodream:{engine:'dedicated-generateContent',api:'v1beta',thinking:'high',safety:'BLOCK_NONE-adjustable',chatBridge:'neutral-only',rawBlocksInChat:false,sceneIntegrated:true,refugeContext:'read-only',blockTarget:'760-1050 words depending on block count',povDefault:String(BDCFG.last&&BDCFG.last.pov||'persona'),diagnostic:'promptFeedback + finishReason + safetyRatings + usageMetadata + responseId/modelVersion',blocks:Number(BDCFG.blocks)||5,maxOutputTokens:Number(BDCFG.maxOutputTokens)||16384,modelConfigured:String(BDCFG.model||'auto'),availableModels:(BDCFG.availableModels||[]).length,modelsUpdatedAt:Number(BDCFG.modelsUpdatedAt)||0,modelPriority:(BDCFG.model&&BDCFG.model!=='auto')?[BDCFG.model]:['gemini-3.1-pro-preview','gemini-3.8-flash','gemini-3.5-flash'],instructionsChars:String(BDCFG.instructions||'').length,listCounts:{focus:(BDCFG.focus||[]).length,zones:(BDCFG.zones||[]).length,dynamics:(BDCFG.dynamics||[]).length,words:(BDCFG.words||[]).length},replays:(BDCFG.replays||[]).map(r=>({id:r.id,title:r.title,rating:r.rating,ts:r.ts,contactId:r.contactId,blockCount:r.blockCount,model:r.model||'',pov:r.pov||'persona',audioCachedBlocks:Number(r.audioCachedBlocks)||0,audioBytes:Number(r.audioBytes)||0,audioVoice:r.audioVoice||''})),last:(window.__lastHoloDream||window.__lastBraindance)?copy(window.__lastHoloDream||window.__lastBraindance):null},actions:{categories:(ACTCFG.categories||[]).length,count:allActions().length,actorName:ACTCFG.userActorName||'',replyPolicy:'no-identical-mirror · reply cooldown 90s · spontaneous cooldown 5min + 2 user turns'},reactionPolicy:'no-identical-standalone-echo',spotifyReplyPolicy:'react-now · mood-weighted reaction mode (lyrics≤8 words|melody|fit|relation) · taste signal · never-countershare-immediately · deferred-intent-5-to-10-min · 12h-repeat-guard',refuge:(()=>{const c=C(),r=c&&ensureRefuge(c);return r?{name:r.name,rooms:r.rooms.length,currentRoom:(refugeCurrentRoom(c)||{}).name||'',autoEvents:!!r.autoEvents,eventCount:(r.events||[]).length,proposals:{pending:r.proposals.filter(p=>p.status==='pending').length,pendingFromUser:r.proposals.filter(p=>p.status==='pending'&&p.by!=='character').length,pendingFromCharacter:r.proposals.filter(p=>p.status==='pending'&&p.by==='character').length,accepted:r.proposals.filter(p=>p.status==='accepted').length,rejected:r.proposals.filter(p=>p.status==='rejected').length,ideaDue:!!r.ideaDue,lastCharacterProposalTs:Number(r.lastCharacterProposalTs)||0,recent:r.proposals.slice(-8).map(p=>({id:p.id,by:p.by,status:p.status,kind:p.kind,summary:p.summary}))}}:null})(),security:{keystore:!!secureNative(),secretKeys:[...SECURE_KEYS]},decommissioned:{backup:true,restore:true,phoneCall:true},timeline:CONTACTS.map(c=>({id:c.id,items:timeline(c)})),activity:CONTACTS.map(c=>({id:c.id,life:copy(c.life||null),trail:copy(lifeRecent(c,24))})),presence:CONTACTS.map(c=>({id:c.id,state:copy(presenceUpdate(c,false,null)),emotion:copy(emotionSync(c,null)),decision:copy(presence(c).lastDecision||null)}))};
     const voiceSessions=CONVS.flatMap(v=>(v.voiceSessions||[]).map(x=>({convId:v.id,cid:v.cid,id:x.id||'',agentId:x.agentId||'',startedAt:Number(x.startedAt)||0,endedAt:Number(x.endedAt)||0,turnCount:Number(x.turnCount||x.turns)||0,rawTagTurns:Number(x.rawTagTurns)||0,elevenConversationId:x.elevenConversationId||'',geminiBridge:x.geminiBridge||'',geminiBridgeAt:Number(x.geminiBridgeAt)||0,geminiInteractionId:x.geminiInteractionId||'',reason:x.reason||''})));
-    d.voiceLive={version:'4.7.1',provider:'ElevenAgents',agentConfigured:!!String(VOICE&&VOICE.agentId||'').trim(),agentId:String(VOICE&&VOICE.agentId||''),pendingContacts:CONTACTS.filter(c=>c&&c.voice450Pending).length,historyEntries:CONTACTS.reduce((n,c)=>n+(Array.isArray(c.voice450History)?c.voice450History.length:0),0),totalSessions:voiceSessions.length,pendingBridges:voiceSessions.filter(x=>['pending','retry','processing'].includes(String(x.geminiBridge||''))).length,deliveredBridges:voiceSessions.filter(x=>x.geminiBridge==='delivered').length,closedBridges:voiceSessions.filter(x=>['superseded','orphaned','closed'].includes(String(x.geminiBridge||''))).length,sessions:voiceSessions};
-    d.betterInteractions460={version:'4.7.1',deferredMusic:{minDelayMs:DEFERRED_MUSIC_MIN,maxDelayMs:DEFERRED_MUSIC_MAX,expiresAfterMs:DEFERRED_MUSIC_EXPIRE,pending:CONTACTS.reduce((n,c)=>n+pendingDeferredMusic(c).length,0),contacts:CONTACTS.map(c=>({id:c.id,intents:copy(deferredList(c))}))},sceneActivities:CONTACTS.map(c=>({id:c.id,activity:copy(c.sceneActivity||null),musicListenAvatars:(c.av||[]).map((a,i)=>a&&a.sceneActivity==='music_listen'?i:null).filter(i=>i!==null)})),sceneMedia:{unseen:CONVS.reduce((n,v)=>n+(v.msgs||[]).filter(m=>m&&m.w==='character'&&(m.img||m.imgId)&&m.sceneMediaUnseen&&!m.sceneSeenAt).length,0),seen:CONVS.reduce((n,v)=>n+(v.msgs||[]).filter(m=>m&&m.w==='character'&&(m.img||m.imgId)&&m.sceneSeenAt).length,0)},sceneSpeech:{wps:(typeof sceneSpeechCfg==='function'?sceneSpeechCfg().wps:6),wordByWord:true,punctuationBreath:true,holodream:true}};
+    d.voiceLive={version:'4.8.0',provider:'ElevenAgents',agentConfigured:!!String(VOICE&&VOICE.agentId||'').trim(),agentId:String(VOICE&&VOICE.agentId||''),pendingContacts:CONTACTS.filter(c=>c&&c.voice450Pending).length,historyEntries:CONTACTS.reduce((n,c)=>n+(Array.isArray(c.voice450History)?c.voice450History.length:0),0),totalSessions:voiceSessions.length,pendingBridges:voiceSessions.filter(x=>['pending','retry','processing'].includes(String(x.geminiBridge||''))).length,deliveredBridges:voiceSessions.filter(x=>x.geminiBridge==='delivered').length,closedBridges:voiceSessions.filter(x=>['superseded','orphaned','closed'].includes(String(x.geminiBridge||''))).length,sessions:voiceSessions};
+    d.betterInteractions460={version:'4.8.0',deferredMusic:{minDelayMs:DEFERRED_MUSIC_MIN,maxDelayMs:DEFERRED_MUSIC_MAX,expiresAfterMs:DEFERRED_MUSIC_EXPIRE,pending:CONTACTS.reduce((n,c)=>n+pendingDeferredMusic(c).length,0),contacts:CONTACTS.map(c=>({id:c.id,intents:copy(deferredList(c))}))},sceneActivities:CONTACTS.map(c=>({id:c.id,activity:copy(c.sceneActivity||null),musicListenAvatars:(c.av||[]).map((a,i)=>a&&a.sceneActivity==='music_listen'?i:null).filter(i=>i!==null)})),sceneMedia:{unseen:CONVS.reduce((n,v)=>n+(v.msgs||[]).filter(m=>m&&m.w==='character'&&(m.img||m.imgId)&&m.sceneMediaUnseen&&!m.sceneSeenAt).length,0),seen:CONVS.reduce((n,v)=>n+(v.msgs||[]).filter(m=>m&&m.w==='character'&&(m.img||m.imgId)&&m.sceneSeenAt).length,0)},sceneSpeech:{wps:(typeof sceneSpeechCfg==='function'?sceneSpeechCfg().wps:6),wordByWord:true,punctuationBreath:true,holodream:true}};
     return d;
   };
 

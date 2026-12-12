@@ -8,7 +8,7 @@ Holophone is an experimental Android application designed around a persistent AI
 
 ## Current version
 
-Holophone 3.1.4
+Holophone 4.8.0
 
 ## Main features
 
@@ -60,3 +60,8 @@ Expect changes, incomplete features and occasional bugs.
 
 VSim NeuroTek (VSNT)  
 Connecting Mind & Bytes.
+## Android 4.8.0
+
+Sur chaque push de main ou lancement manuel de Holophone Android, Actions compile les deux variantes et conserve le debug pour les tests. La publication sur GitHub Releases exige quatre secrets Actions du dépôt, ANDROID_KEYSTORE_BASE64 (keystore encodé en base64), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS et ANDROID_KEY_PASSWORD. Utiliser la clé historique de distribution pour conserver la compatibilité des mises à jour. Ne jamais déposer la clé dans Git. Une installation debug signée avec une autre clé ne peut pas être mise à jour directement.
+
+Après configuration, relancer le workflow sur main. Chaque nouvelle version signée est publiée une seule fois après les tests avec son empreinte SHA-256. Pour la prochaine version, mettre à jour package.json, package-lock.json, android/app/build.gradle et release-state.json et augmenter versionCode.

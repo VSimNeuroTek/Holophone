@@ -6,7 +6,7 @@
 (() => {
   'use strict';
 
-  const H=window.Holo420={version:'4.7.1',managesRelation:true};
+  const H=window.Holo420={version:'4.8.0',managesRelation:true};
   const EVAL_MIN_MESSAGES=4;
   const EVAL_MIN_GAP=90*1000;
   const EVAL_FORCE_MESSAGES=8;
@@ -237,7 +237,7 @@
     if(typeof refreshSys==='function'&&!refreshSys.__h420){const base=refreshSys;window.refreshSys=function(){const x=base.apply(this,arguments);try{const c=currentContact(),r=ensureRelation(c),e=q('#idState');if(e)e.textContent=[c&&c.age?c.age+' ans':'',r?labelDisplay(r.label):''].filter(Boolean).join(' · ')}catch(_){ }return x};window.refreshSys.__h420=true}
   }
   function installDiagnostic(){
-    if(typeof makeDiagnostic!=='function'||makeDiagnostic.__h420)return;const base=makeDiagnostic;window.makeDiagnostic=async function(){const d=await base.apply(this,arguments);d.relationship420={version:'4.7.1',contacts:((typeof CONTACTS!=='undefined'&&Array.isArray(CONTACTS))?CONTACTS:[]).map(c=>{const r=ensureRelation(c);return{id:c.id,name:personaName(c),bond:r.bond,qualification:r.label,confidence:r.confidence,trust:r.trust,closeness:r.closeness,affection:r.affection,attraction:r.attraction,tension:r.tension,lastReason:r.lastReason,lastEvalTs:r.lastEvalTs,lastEvalMessageTs:r.lastEvalMessageTs,history:r.history.slice(-20),legacyRelation:r.legacyRelation||''}})};return d};window.makeDiagnostic.__h420=true;
+    if(typeof makeDiagnostic!=='function'||makeDiagnostic.__h420)return;const base=makeDiagnostic;window.makeDiagnostic=async function(){const d=await base.apply(this,arguments);d.relationship420={version:'4.8.0',contacts:((typeof CONTACTS!=='undefined'&&Array.isArray(CONTACTS))?CONTACTS:[]).map(c=>{const r=ensureRelation(c);return{id:c.id,name:personaName(c),bond:r.bond,qualification:r.label,confidence:r.confidence,trust:r.trust,closeness:r.closeness,affection:r.affection,attraction:r.attraction,tension:r.tension,lastReason:r.lastReason,lastEvalTs:r.lastEvalTs,lastEvalMessageTs:r.lastEvalMessageTs,history:r.history.slice(-20),legacyRelation:r.legacyRelation||''}})};return d};window.makeDiagnostic.__h420=true;
   }
   function init(){
     try{((typeof CONTACTS!=='undefined'&&Array.isArray(CONTACTS))?CONTACTS:[]).forEach(ensureRelation)}catch(_){ }

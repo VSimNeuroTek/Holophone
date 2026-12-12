@@ -1174,7 +1174,7 @@ html.h351-no-avatar-lines .face .grid{display:none!important}
    <section class="setgroup" data-setgroup="character">
     <button class="setgrouphead" type="button"><span class="setgroupicon">◇</span><span><b>Persona</b><i>identité, mémoire, apparence et initiative</i></span><span class="setgroupchev">⌄</span></button>
     <div class="setgroupbody">
-     <button class="hubrow" id="goIdent"><span class="ic">▦</span><span class="tt"><b>Identité</b><i id="idState">nom, surnom, relation, emploi du temps</i></span><span class="chev">▸</span></button>
+     <button class="hubrow" id="goIdent"><span class="ic">▦</span><span class="tt"><b>Identité</b><i id="idState">prénom, âge, sexe, orientation</i></span><span class="chev">▸</span></button>
      <button class="hubrow" id="goPersona"><span class="ic">🧠</span><span class="tt"><b>Esprit</b><i>souvenirs, constellations et personnalité émergente</i></span><span class="chev">▸</span></button>
      <button class="hubrow" id="goMood"><span class="ic">◐</span><span class="tt"><b>Humeurs</b><i id="moodState">—</i></span><span class="chev">▸</span></button>
      <button class="hubrow" id="goPresence"><span class="ic">◎</span><span class="tt"><b id="presenceMenuLabel">Présence du personnage</b><i id="presenceState">état court terme, rythme et initiatives</i></span><span class="chev">▸</span></button>
@@ -1182,7 +1182,7 @@ html.h351-no-avatar-lines .face .grid{display:none!important}
      <button class="hubrow" id="goAff" style="display:none"><span class="ic">♡</span><span class="tt"><b>Goûts</b><i id="affState">—</i></span><span class="chev">▸</span></button>
      <button class="hubrow" id="goDeep"><span class="ic">◈</span><span class="tt"><b>Profondeur</b><i>intentions, échos du passé</i></span><span class="chev">▸</span></button>
      <button class="hubrow" id="goAuto"><span class="ic">📡</span><span class="tt"><b>Initiative</b><i id="autoState">—</i></span><span class="chev">▸</span></button>
-     <button class="hubrow" id="goAvatars"><span class="ic">✦</span><span class="tt"><b>Identité visuelle</b><i id="avCount">constellations émotionnelles</i></span><span class="chev">▸</span></button>
+     <button class="hubrow" id="goAvatars"><span class="ic">✦</span><span class="tt"><b>Identité visuelle</b><i id="avCount">portraits par émotion</i></span><span class="chev">▸</span></button>
      <button class="hubrow" id="goSelfies"><span class="ic">◫</span><span class="tt"><b>Selfies</b><i id="selfieState">référence, cache et spontanéité</i></span><span class="chev">▸</span></button>
      <button class="hubrow" id="goGal"><span class="ic">🖼</span><span class="tt"><b>Galerie</b><i id="galState">—</i></span><span class="chev">▸</span></button>
      <button class="hubrow" id="goBD"><span class="ic">▶</span><span class="tt"><b>Vidéos &amp; musique</b><i id="bdState">—</i></span><span class="chev">▸</span></button>
@@ -1442,9 +1442,6 @@ html.h351-no-avatar-lines .face .grid{display:none!important}
    <div id="meRefPreview" class="h351-refpreview"></div>
    <input type="file" id="meRefFile" accept="image/*" class="hide">
    <div class="rowb"><button class="mini g" id="meRefPick">Choisir une photo…</button><button class="mini hide" id="meRefRemove">Retirer</button></div>
-   <div class="sect">Univers par défaut</div>
-   <div class="note" style="font-size:13px">Cadre des personnages générés aléatoirement. Laisse vide pour un monde contemporain sans fiction imposée.</div>
-   <input class="txtin" id="meWorld" placeholder="ex : Cyberpunk 2077 — ou vide">
    <button class="mini g" id="meSave" style="margin-top:10px;align-self:flex-start">Enregistrer</button>
    <div class="ok" id="meMsg"></div>
   </div>
@@ -1507,8 +1504,6 @@ html.h351-no-avatar-lines .face .grid{display:none!important}
   <div class="cfg">
    <div class="note">Tant que l'application est ouverte, elle peut t'écrire sans que tu aies rien envoyé. Chaque message consomme ton quota.</div>
    <button class="chk" id="auMaster"><span class="bx">✓</span><span class="lb2"><b>Messages spontanés</b><i>interrupteur général</i></span></button>
-   <div class="sect">Selon son emploi du temps</div>
-   <div class="note" style="font-size:13.5px">Les plages de sommeil et de travail se règlent dans Identité. Ici tu choisis ce qu'elle s'autorise dans chacune.</div>
    <div id="auRules" style="display:flex;flex-direction:column;gap:12px"></div>
    <div class="ok" id="auMsg"></div>
   </div>
@@ -1857,7 +1852,7 @@ html.h351-no-avatar-lines .face .grid{display:none!important}
    <p>Ils peuvent affirmer des choses fausses, prétendre se souvenir d'événements qui n'ont pas eu lieu, ou dire qu'ils ressentent quelque chose. <b>Rien de tout cela n'est réel.</b></p>
    <p>Ce n'est ni un ami, ni un soutien, ni un professionnel. Si tu traverses un moment difficile, parle à quelqu'un qui existe.</p>
    <div class="wrule"></div>
-   <p style="font-size:14px;color:#b89ba0">Le texte de tes messages est envoyé au fournisseur d'IA que tu as choisi. Tout le reste — contacts, images, clés — ne quitte pas cet appareil.</p>
+   <p style="font-size:14px;color:#b89ba0">Le texte de tes messages est envoyé au fournisseur d'IA que tu as choisi. Les demandes de portraits transmettent la description et, pour les variantes, le portrait neutre à Google.</p>
    <button class="opt" id="warnGo">J'ai compris</button>
   </div>
   <button id="warnSkip">Ne plus afficher au démarrage</button>
@@ -2024,13 +2019,13 @@ const HEAD={intro:'',qui:'QUI TU ES',parle:'COMMENT TU PARLES',fait:'CE QUE TU F
  format:'FORMAT DES MESSAGES',details:'DÉTAILS CONCRETS — ta texture',regles:'RÈGLES'};
 
 const newPartner=()=>({id:'p'+uid(),first:'',last:'',nick:'',locked:true,
- unknown:false,origin:null,sex:'Femme',age:'',orient:'',relation:'',
- world:'',uname:'',usex:'',spont:60,
+ unknown:false,origin:null,sex:'',age:'',orient:'',relation:'',
+ world:'Monde réel contemporain',uname:'',usex:'',spont:60,
  av:[],gal:[],bd:[],mus:[],toys:[],aff:[],envie:60,per:{format:defFormat,regles:''},
  facts:'',look:'',jrn:[],temp:'calme',fond:{fam:'calme',lvl:2},fv:{v:.2,e:-.6},
  origin351:{rev:2,active:false,bornAt:0,trust:0,turns:0,lastUserTs:0,lastStage:'naissance',lastEventTs:Date.now(),setupPending:true,setupMode:'first-install',pastMode:'',pastTarget:0,presenceFrozen:true,awaitingAwakening:false,awakeningActive:false,awakeningComplete:false,intents:{}},
  selfie351:{refId:'',face:'',body:'',traits:'',spont:true,reuse:true,cooldownHours:8,lastSpontTs:0,library:[]},vocals351:[],
- opts:{},init:{},count:{},sleep:'',work:'',job:''});
+ opts:{},init:{},count:{}});
 
 let CONTACTS=[],CONVS=[],curCt=null,cur=null;
 let VOICE={on:false,uri:'',rate:.94,pitch:1.18,mode:'system',key:'',vid:'',agentId:''};
@@ -2042,7 +2037,7 @@ const TTS={
 let audioEl=null;
 let AUTO={on:true};
 const saveAuto=()=>Store.set('v7.auto',JSON.stringify(AUTO));
-const APPV='4.7.1';
+const APPV='4.8.0';
 const uiT=(key,vars)=>window.HolophoneI18n?window.HolophoneI18n.t(key,vars):key;
 const appLang=()=>window.HolophoneI18n?window.HolophoneI18n.current():'fr-FR';
 /* --- FAMILLES : clé, nom, couleur, valence, énergie --- */
@@ -2250,7 +2245,7 @@ const GENMODELS=[
  ['gemini-3.1-flash-image','Nano Banana 2 — équilibré, ~7 centimes','Meilleure adhérence à la demande, plusieurs résolutions.'],
  ['gemini-3-pro-image-preview','Nano Banana Pro — le plus fidèle, ~13 centimes','Meilleure ressemblance et cohérence des visages. Indisponible sur le palier gratuit.']
 ];
-let GEN={on:false,model:'gemini-3.1-flash-lite-image',ref:true,style:'',max:10,day:'',count:0};
+let GEN={on:false,model:'gemini-3.1-flash-lite-image',ref:true,style:'',max:11,day:'',count:0};
 let LAST_IMAGE_API='';
 
 const BD_DEFAULT_INSTRUCTIONS_R3=`Écris une très longue séquence HoloDream immersive entre adultes consentants.
@@ -3299,7 +3294,7 @@ function paintFace(el,av,idx,withTick,ini){
  el._src=a.src;el._vid=isVid(a);
  el.classList.remove('glitch');void el.offsetWidth;el.classList.add('glitch');
 }
-/* Sélection d'avatar 4.7.1 — identité visuelle par constellations.
+/* Sélection d'avatar 4.8.0 — portraits.
    Priorité stricte : nuance exacte -> émotion maîtresse de la famille -> humeur de fond maîtresse -> calme -> neutre.
    Une autre nuance de la même famille ne sert jamais de fallback implicite. Les EVENT et sceneActivity
    sont exclus du tirage émotionnel. Plusieurs médias d'une même étoile passent par une shuffle bag
@@ -3317,6 +3312,8 @@ function avatarShufflePick(c,key,indices){
 }
 function moodIdx(c,conv){
  const av=c.av||[];if(!av.length)return 0;
+ const studio=PortraitStudio.index(c,conv);
+ if(studio>=0)return studio;
  const eligible=a=>a&&!a.sceneActivity&&String(a.sceneType||'').toUpperCase()!=='EVENT';
  const pick=(key,tests)=>{for(const f of tests){const l=[];av.forEach((a,i)=>{if(eligible(a)&&f(a))l.push(i)});if(l.length)return avatarShufflePick(c,key+'|'+l.join(','),l)}return-1};
  const tiersFor=(fam,nu,lv)=>{if(!fam)return[];lv=Math.max(1,Math.min(5,lv||1));const inRange=a=>lv>=(a.lmin||1)&&lv<=(a.lmax||5),t=[];
@@ -3365,9 +3362,6 @@ function homeMoodConv(c){
  const f=fondOf(c);return{mood:f.fam||'calme',lvl:f.lvl||2,nu:''};
 }
 function availabilityNow(c){
- const st=schedState(c);
- if(st==='sleep')return{label:'Sommeil',color:'#ff3340'};
- if(st==='work')return{label:'Travail',color:'#ff9d32'};
  return{label:'Disponible',color:'#42ff73'};
 }
 
@@ -4480,7 +4474,7 @@ $('#trBack').onclick=()=>{show($('#screenSys'));refreshSys()};
 function refreshSys(){
  const c=ensurePartner();startupPaintSettings();
  $('#sysSub').textContent=fullName(c)||'—';
- $('#idState').textContent=[c.age?c.age+' ans':'',c.relation||''].filter(Boolean).join(' · ')||'nom, relation, emploi du temps';
+ $('#idState').textContent=[c.age?c.age+' ans':'',c.sex||''].filter(Boolean).join(' · ')||'Identité';
  $('#brainState').textContent=API.key?PROVIDERS[API.prov].name.split(' —')[0]+' · '+API.model:'aucune clé';
  $('#lockState').textContent=(PIN.on?'code actif':'aucun code')+' · '+(privacyRecentsVisible()?uiT('privacy.previewVisible'):uiT('privacy.previewHidden'));
  if($('#langState')&&window.HolophoneI18n){const li=window.HolophoneI18n.list().find(x=>x.code===window.HolophoneI18n.current());$('#langState').textContent=li?(li.nativeName||li.name||li.code):window.HolophoneI18n.current()}
@@ -4573,53 +4567,10 @@ function settingsSetAll(open){
 /* ===================== IDENTITÉ + GÉNÉRATEUR ===================== */
 $('#idBack').onclick=()=>{show($('#screenSys'));refreshSys()};
 $('#goIdent').onclick=()=>{show($('#screenIdent'));buildIdent()};
-function fieldRow(lbl,val,on,ph){
- const w=document.createElement('div');
- const s=document.createElement('div');s.className='lbl';s.textContent=lbl;
- const i=document.createElement('input');i.className='txtin';i.value=val||'';i.placeholder=ph||'';
- i.oninput=()=>{on(i.value);saveContacts()};w.append(s,i);return w;
-}
 function buildIdent(){
- const c=C(),B=$('#idBody');B.innerHTML='';
- $('#idSub').textContent=fullName(c);
- B.append(fieldRow('Prénom',c.first,v=>{c.first=v},'son prénom'));
- B.append(fieldRow('Nom',c.last,v=>{c.last=v},'son nom'));
- B.append(fieldRow('Surnom',c.nick,v=>{c.nick=v},'comment tu l\'appelles'));
- B.append(fieldRow('Sexe / genre',c.sex,v=>{c.sex=v},'Femme, homme, non-binaire…'));
- B.append(fieldRow('Âge',c.age,v=>{c.age=v},'27'));
- const an=document.createElement('div');an.className='note';an.style.fontSize='13px';
- an.style.color=(c.age||'').trim()?'var(--dim)':'var(--magenta)';
- an.textContent=(c.age||'').trim()
-  ?'Transmis à chaque message. Un âge explicite évite les blocages et les refus en cours de conversation.'
-  :'Aucun âge renseigné. C\'est la première cause de blocage : sans âge, le modèle reste prudent quoi que tu écrives.';
- B.append(an);
- B.append(fieldRow('Orientation',c.orient,v=>{c.orient=v},'Lesbienne, hétéro, bi…'));
- B.append(fieldRow('Relation avec toi',c.relation,v=>{c.relation=v},'En couple, amie de longue date, contact pro…'));
- B.append(fieldRow('Univers / contexte',c.world,v=>{c.world=v},'vide = cadre contemporain'));
- const rn=document.createElement('div');rn.className='note';rn.style.fontSize='13px';rn.innerHTML='La description physique de la Persona se règle désormais dans <b>Selfies</b>, afin de garder une seule source visible pour le chat, HoloDream et la génération d’image.';B.append(rn);
- const rw=document.createElement('div');rw.className='rowb';
- const rb2=document.createElement('button');rb2.className='chk'+(c.refimg?' on':'');
- rb2.style.width='100%';
- rb2.innerHTML='<span class="bx">✓</span><span class="lb2"><b>Joindre un portrait de référence</b>'+
-  '<i>Quand tu envoies une photo, un de ses avatars part avec, étiqueté « voici à quoi tu ressembles ». '+
-  'Bien plus fiable, mais double le coût de chaque photo envoyée.</i></span>';
- rb2.onclick=()=>{c.refimg=!c.refimg;saveContacts();rb2.classList.toggle('on',c.refimg)};
- rw.append(rb2);B.append(rw);
- const fs=document.createElement('div');fs.className='sect';fs.textContent='Faits établis';B.append(fs);
- const fn=document.createElement('div');fn.className='note';
- fn.textContent='Ce qui ne doit jamais être oublié ni contredit. Une ligne par fait. La mémoire automatique n\'y touche jamais.';
- B.append(fn);
- const fta=document.createElement('textarea');fta.value=c.facts||'';fta.style.minHeight='90px';
- fta.placeholder='je suis infirmière de nuit\non s\'est rencontrés à Pacifica';
- fta.oninput=()=>{c.facts=fta.value;saveContacts()};B.append(fta);
- const hs=document.createElement('div');hs.className='sect';hs.textContent='Emploi du temps';B.append(hs);
- const hn=document.createElement('div');hn.className='note';
- hn.textContent='Ses horaires réels. Le personnage en tient compte : il répond autrement selon qu\'il dort, travaille, ou a du temps devant lui.';
- B.append(hn);
- B.append(fieldRow('Heures de sommeil',c.sleep,v=>{c.sleep=v},'ex : 6-13'));
- B.append(fieldRow('Heures de travail',c.work,v=>{c.work=v},'ex : 22-4'));
- B.append(fieldRow('Ce qu\'il ou elle y fait',c.job,v=>{c.job=v},'travaille, étudie, crée…'));
- }
+ $('#idSub').textContent=characterName(C());
+ PortraitStudio.identity(C(),$('#idBody'));
+}
 /* ===================== CONVERSATIONS ===================== */
 function convTitle(c){
  if(c.title)return c.title;
@@ -6103,12 +6054,6 @@ async function openingLine(){
  saveConvs();
 }
 
-function inRange(h,r){
- const m=String(r||'').match(/(\d{1,2})\s*[-àa]\s*(\d{1,2})/);if(!m)return false;
- const a=+m[1],b=+m[2];return a<=b?(h>=a&&h<b):(h>=a||h<b);
-}
-const PERIODS=[['sleep','Pendant son sommeil'],['work','Pendant son travail'],['free','Le reste du temps']];
-function periodNow(c){const st=schedState(c);return st||'free'}
 const DEEP=[
  ['threads','Fils narratifs','Le personnage entretient deux ou trois intentions en cours — une question qu\'il veut poser, un aveu qu\'il repousse, une attente. Il pousse la conversation au lieu de seulement répondre.'],
  ['recall','Mémoire par retrouvaille','Retrouve dans tout votre historique les passages qui résonnent avec ton message du moment. C\'est ce qui produit le « tu m\'avais dit en juin que… ». Ne coûte aucune requête.'],
@@ -6118,7 +6063,7 @@ const DEEP=[
 function opt(c,k){c.opts=c.opts||{};if(c.opts[k]===undefined)c.opts[k]=true;return c.opts[k]}
 function rule(c,k){
  c.init=c.init||{};
- if(!c.init[k])c.init[k]={mode:k==='sleep'?'none':'random',max:3};
+ if(!c.init[k])c.init[k]={mode:'random',max:3};
  return c.init[k];
 }
 function todayKey(){return new Date().toDateString()}
@@ -6130,16 +6075,10 @@ function counter(c,k){
 function bump(c,k){c.count=c.count||{day:todayKey()};c.count[k]=(c.count[k]||0)+1}
 /* le contact peut-il écrire spontanément maintenant ? */
 function mayInit(c){
- const k=periodNow(c),r=rule(c,k);
+ const k='free',r=rule(c,k);
  if(r.mode==='none')return false;
  if(r.mode==='num'&&counter(c,k)>=(r.max||0))return false;
  return true;
-}
-function schedState(c,ts){
- const h=new Date(ts===undefined?Date.now():ts).getHours();
- if(inRange(h,c.sleep))return 'sleep';
- if(inRange(h,c.work))return 'work';
- return '';
 }
 const STOPW=new Set(['avec','pour','dans','mais','comme','tout','plus','tres','bien','fait','faire','etre','avoir','quand','parce','alors','elle','nous','vous','leur','cette','celui','depuis','encore','aussi','juste','vraiment','toujours','jamais','quelque','chose','peut','veux','sais','dire','voir','aller']);
 function recallBits(c,conv,q){
@@ -6308,9 +6247,6 @@ function sysPrompt(c,conv){
   'Ne lui prête jamais une intention passée comme si elle était encore à venir.\n'+
   '· N\'invente pas ce qu\'il a fait entre-temps. Tu peux le demander, pas le supposer.\n'+
   '· On ne parle pas pareil à 8h du matin et à 3h de la nuit : l\'heure change ton énergie, ta longueur, ton vocabulaire.';
- const st=schedState(c);
- if(st==='sleep')s+=' Normalement tu dors à cette heure-ci : soit on vient de te réveiller, soit tu ne dors pas et ça veut dire quelque chose.';
- else if(st==='work')s+=' Tu es en plein travail'+(c.job?' — '+c.job:'')+' : tu écris entre deux choses, plus court, parfois interrompue.';
  s+='\n\nJUSTESSE — ce qui sépare un personnage d\'un questionnaire\n'+
   '· Ne récite jamais tes goûts ni ton portrait. On te découvre par petites touches, au détour d\'une phrase.\n'+
   '· Quand tu évoques ce que tu aimes, nomme précisément : un titre, un morceau, une scène, une année — jamais une catégorie.\n'+
@@ -7261,9 +7197,6 @@ function identityForGeneration(c){
   'Univers / contexte : '+(c.world||''),
   'Apparence : '+((window.Holo351&&window.Holo351.appearanceText)?window.Holo351.appearanceText(c):(c.look||'')),
   'Faits établis : '+(c.facts||''),
-  'Sommeil : '+(c.sleep||''),
-  'Travail : '+(c.work||''),
-  'Activité / métier : '+(c.job||''),
   'Nom de l’utilisateur pour elle : '+uName(c),
   'Sexe / genre de l’utilisateur : '+(USER.sex||'')
  ].filter(x=>!/: $/.test(x)).join('\n');
@@ -8111,7 +8044,8 @@ function wireBack(){
  A.addListener('backButton',()=>{
   const open=SCREENS.find(s=>!s.classList.contains('hide'));
   const id=open?open.id:'';
-  if(window.HolophoneScene&&HolophoneScene.visualIdentityActive){HolophoneScene.visualIdentityBack();return}
+  if(PortraitStudio.back())return;
+  if(C()?.origin351?.setupPending&&['screenIdent','screenMe','screenBrain','screenSearch'].includes(id)){Holo351.showSetupGate();return}
   if(hkOpenState()){hkClose();return}
   if($('#zoom').classList.contains('on')){$('#zoom').classList.remove('on');return}
   if($('#sheet').classList.contains('on')){$('#sheet').classList.remove('on','refuge-front');return}
@@ -8503,7 +8437,7 @@ function referencedMediaIds(){
 function diagContact(c){
  return{
   id:c.id,identity:{first:c.first,last:c.last,nick:c.nick,sex:c.sex,age:c.age,
-   orient:c.orient,relation:c.relation,job:c.job,work:c.work,sleep:c.sleep,world:c.world,
+   orient:c.orient,relation:c.relation,world:c.world,
    look:c.look,facts:c.facts},
   persona:c.per||{},mood:{fond:c.fond,temp:c.temp,fv:c.fv},
   counts:{avatars:(c.av||[]).length,gallery:(c.gal||[]).length,toys:(c.toys||[]).length,
@@ -8767,11 +8701,11 @@ function buildTheme(){
 
 /* ===================== TOI ===================== */
 $('#goMe').onclick=()=>{show($('#screenMe'));
- $('#meName').value=USER.name;$('#meSex').value=USER.sex;$('#meWorld').value=USER.world};
+ $('#meName').value=USER.name;$('#meSex').value=USER.sex};
 $('#meBack').onclick=()=>{show($('#screenSys'));refreshSys()};
 $('#meSave').onclick=async()=>{
  USER.name=$('#meName').value.trim()||'Toi';USER.sex=$('#meSex').value.trim();
- USER.world=$('#meWorld').value.trim();await saveUser();refreshSys();
+ await saveUser();refreshSys();
  flash($('#meMsg'),'Enregistré. Les contacts sans réglage propre utiliseront « '+USER.name+' ».','var(--teal)',15000);
 };
 
@@ -9496,8 +9430,7 @@ function buildMood(){
 
  const s3=document.createElement('div');s3.className='sect';s3.textContent='La palette';B.append(s3);
  const n3=document.createElement('div');n3.className='note';n3.style.fontSize='13.5px';
- n3.textContent='Dix familles, '+Object.keys(NU).length+' nuances, cinq intensités. Les visuels s\'attribuent dans Avatars, '+
-  'à la famille entière ou à une nuance précise.';
+ n3.textContent='Dix familles, '+Object.keys(NU).length+' nuances, cinq intensités. L’atelier propose un portrait par famille.';
  B.append(n3);
  FAM.forEach(f=>{
   const cd=document.createElement('div');cd.className='card';
@@ -9761,7 +9694,7 @@ function sanitizeContact(o){
     url:s(a.url,300),kind:s(a.kind,20),jid:s(a.jid,40),st:a.st==='auto'?'auto':'ok',
     ts:+a.ts||Date.now(),used:+a.used||0,last:+a.last||0})),
   greeting:s(o.greeting,1500),
-  sleep:s(o.sleep,20),work:s(o.work,20),job:s(o.job,200)};
+  };
  PER_FIELDS.forEach(f=>c.per[f[0]]=s(o.per&&o.per[f[0]],6000));
  c.temp=FAM.some(f=>f[0]===o.temp)?o.temp:'calme';
  c.fond=(o.fond&&FAM.some(f=>f[0]===o.fond.fam))?{fam:o.fond.fam,lvl:Math.max(1,Math.min(5,+o.fond.lvl||2))}:{fam:c.temp,lvl:2};
@@ -10327,7 +10260,7 @@ async function autoTick(){
    if(due&&nowTs()>=due){await spontaneous(ct);autoBusy=false;return}
    if(!ct.next){ct.next=nowTs()+(20+Math.random()*40)*60000;continue}
    if(nowTs()<ct.next)continue;
-   const k=periodNow(ct);
+   const k='free';
    if(!mayInit(ct)){ct.next=nowTs()+30*60000;await saveContacts();continue}
    ct.next=nowTs()+(25+Math.random()*125)*60000;
    bump(ct,k);await saveContacts();
@@ -10346,13 +10279,14 @@ function buildAuto(){
  $('#auMaster').classList.toggle('on',AUTO.on);
  const L=$('#auRules');L.innerHTML='';
  const n=document.createElement('div');n.className='note';n.style.fontSize='13.5px';
- n.textContent='Aléatoire : un message toutes les 25 minutes à 2 h 30, sans régularité. Un nombre plafonne les initiatives par jour pour cette plage.';
+ n.textContent='Aléatoire : un message toutes les 25 minutes à 2 h 30, sans régularité. Un nombre plafonne les initiatives par jour.';
  L.append(n);
- PERIODS.forEach(([k,lb])=>{
+ {
+  const k='free';
   const r=rule(c,k);
   const card=document.createElement('div');card.className='card';
   const tag=document.createElement('span');tag.className='tag';
-  tag.textContent=lb+(k==='sleep'&&c.sleep?' ('+c.sleep+')':k==='work'&&c.work?' ('+c.work+')':'');
+  tag.textContent='Fréquence';
   card.append(tag);
   const rw=document.createElement('div');rw.className='rowb';
   [['none','Jamais'],['random','Aléatoire'],['num','Nombre max']].forEach(([v,txt])=>{
@@ -10370,7 +10304,7 @@ function buildAuto(){
    nw.append(sp,ir);card.append(nw);
   }
   L.append(card);
- });
+ }
 }
 $('#auMaster').onclick=async()=>{
  AUTO.on=!AUTO.on;
@@ -10400,6 +10334,9 @@ async function boot(){
   try{CONTACTS=JSON.parse(raw)}catch(e){CONTACTS=[]}
   if(CONTACTS.length>1)CONTACTS=[CONTACTS[0]];
   for(const c of CONTACTS){
+   delete c.sleep;delete c.work;delete c.job;delete c.visualIdentity;
+   for(const obj of [c.init,c.count])if(obj){delete obj.sleep;delete obj.work}
+   if(['sleep','work'].includes(c.life?.kind))c.life={};
    c.av=await hydrate(c.av||[]);
    c.gal=await hydrate((c.gal||[]).map(g=>({...g})));
    c.toys=await hydrateOptional((c.toys||[]).map(t=>({...t})));
@@ -10527,6 +10464,8 @@ async function boot(){
  </script>
  <script src="js/holophone-v2.js"></script>
  <script src="js/holophone-ux340.js"></script>
+ <link rel="stylesheet" href="css/studio.css">
+ <script src="js/studio.js"></script>
  <script src="js/holophone-351.js"></script>
  <script src="js/holophone-400.js"></script>
  <script src="js/holophone-420.js"></script>

@@ -4,7 +4,7 @@
 (() => {
   'use strict';
 
-  const STABLE_VERSION='4.7.1';
+  const STABLE_VERSION='4.8.0';
   const SCHEMA_VERSION = 3200;
   const SCHEMA_KEY = 'v3.schemaVersion';
   const MIGRATION_LOG_KEY = 'v3.migrationLog';

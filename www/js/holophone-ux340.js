@@ -176,5 +176,5 @@
     };
   }catch(e){console.warn('3.4 Refuge UX',e)}
 
-  window.HolophoneUX340={version:'4.7.1',rememberHeight,collapseSettings};
+  window.HolophoneUX340={version:'4.8.0',rememberHeight,collapseSettings};
 })();

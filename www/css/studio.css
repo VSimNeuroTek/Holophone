@@ -1,0 +1,23 @@
+#portraitStudio[hidden],body:has(#lock.on) :is(#portraitStudio,#h351Setup){display:none!important}
+#portraitStudio{position:fixed;inset:0;z-index:29000;display:grid;place-items:center;background:radial-gradient(ellipse at top,#113039,#040911 68%);padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));grid-template-rows:minmax(0,1fr)}
+.studio-card{width:min(560px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;border:1px solid #244651;border-radius:22px;background:#09131e;padding:20px;box-shadow:0 12px 40px #0005}
+.portrait-form{color:#eefaff;line-height:1.45;text-align:left;overflow-wrap:anywhere}
+.portrait-form small{color:#71dfcd;letter-spacing:2px;font:600 11px monospace}
+.portrait-form h2{margin:6px 0 15px;font-size:23px}
+.portrait-form p{font-size:13px;color:#b1c6d4;margin:12px 0}
+.portrait-form label{display:block;font-weight:600;margin-top:16px;font-size:14px}
+.portrait-form :is(input,textarea){display:block;width:100%;margin-top:6px;border-radius:12px;background:#050d16;color:#fff;padding:12px;border:1px solid #31515e;font:400 16px/1.35 system-ui}
+.portrait-form :focus-visible{outline:2px solid #77ead6}
+.portrait-form button{font:500 14px system-ui;color:#dcf7ff;background:#152838;border:1px solid #31515e;border-radius:12px;min-height:44px;padding:10px 12px;margin:4px 4px 4px 0}
+.portrait-form .primary{display:block;width:100%;background:#79ebd3;color:#052328;font-weight:700;margin:18px 0 10px}
+.portrait-form :is(.assist,.dismiss){background:transparent;color:#79ebd3;border:0;padding:4px}
+.portrait-form .dismiss{float:right;margin-top:-10px}
+.portrait-form button:disabled{opacity:.52}
+.suggestion:not(:empty){border-left:2px solid #79ebd3;padding:10px;font-size:14px;background:#102633}
+.studio-row{display:flex;align-items:center;gap:8px}
+.studio-row img{width:64px;border-radius:12px}
+.candidate{display:block;width:100%;max-height:45dvh;object-fit:contain}
+.portrait-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.portrait-grid button{margin:0;border-top:2px solid var(--tone);overflow:hidden}
+.portrait-grid img{width:100%;border-radius:8px;aspect-ratio:3/4;object-fit:cover}
+.portrait-grid span{display:block;color:var(--tone);font-size:12px;margin-top:5px}
