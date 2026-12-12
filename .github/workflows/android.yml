@@ -92,6 +92,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is building on main."
+            exit 0
+          fi
           if ! gh release view "v$VERSION" >/dev/null 2>&1; then
             if git ls-remote --exit-code origin "refs/tags/v$VERSION"; then
               echo "::error::Existing tag without release. Check its commit first."

@@ -614,7 +614,7 @@
     }}catch(e){}return r};
 
   /* ---------- présence intérieure 3.2 : émotion, temps, vie autonome ---------- */
-  const PRESENCE_VERSION=2,EMOTION_VERSION=1,LIFE_VERSION=2;
+  const PRESENCE_VERSION=2,EMOTION_VERSION=1;
   function presenceDormant(c){const o=c&&c.origin351;return !!(o&&(o.setupPending||o.awaitingAwakening||o.awakeningActive||o.presenceFrozen))}
   function presence(c){
     if(!c)return null;
@@ -704,58 +704,15 @@
     return'laisser venir une raison naturelle plutôt que meubler le silence';
   }
 
-  /* ---------- vie autonome : le temps continue quand l'app est fermée ---------- */
-  const ACT={
-    matin:['petit-déjeuner','douche','trajet','café','rangement','musique au casque'],
-    journée:['pause','courses','déjeuner','trajet','lecture','musique','entraînement'],
-    soirée:['cuisine','douche','musique','série','lecture','verre tranquille','rangement'],
-    nuit:['musique tardive','lecture','insomnie','douche','traîne sur son téléphone']
-  };
-  function activityPool(ts){const h=new Date(ts).getHours();return h<6?ACT.nuit:h<11?ACT.matin:h<18?ACT.journée:ACT.soirée}
-  function lifeTrail(c){c.lifeTrail=Array.isArray(c.lifeTrail)?c.lifeTrail:[];return c.lifeTrail}
   function lifeHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
-  function lifeRnd(c,ts,salt){return(lifeHash(String(c&&c.id||'persona')+'|'+Math.floor(Number(ts||0)/900000)+'|'+String(salt||''))%10000)/10000}
-  function lifePickFree(c,ts,prev,salt){const pool=activityPool(ts),choices=pool.filter(x=>x!==prev),list=choices.length?choices:pool;return list[Math.floor(lifeRnd(c,ts,salt||'pick')*Math.max(1,list.length))]||'chez elle'}
-  function lifePeek(c,ts,prev){return lifePickFree(c,ts,prev,'next')}
-  function lifeMakeBlock(c,start,prev){
-    start=Number(start)||nowTs();
-    const name=lifePickFree(c,start,prev,'current');
-    const end=start+(45+Math.floor(lifeRnd(c,start,'duration')*106))*60000;
-    return{version:LIFE_VERSION,name,since:start,until:end,next:lifePeek(c,end,name),kind:'free'};
+  // Seule une activité réellement lancée dans la Scène peut informer la présence.
+  function updateActivity(c){
+    if(!c)return null;
+    const a=c.sceneActivity;
+    c.life=!presenceDormant(c)&&a?.type==='music_listen'&&Number(a.endsAt)>Date.now()
+      ?{name:'écoute de musique',since:Number(a.startedAt)||0}:{};
+    return c.life;
   }
-  function lifeRemember(c,b){
-    if(!b||!b.name||!b.since)return;const a=lifeTrail(c),last=a[a.length-1];
-    if(last&&last.name===b.name&&Math.abs(Number(last.since)-Number(b.since))<60000)return;
-    a.push({name:b.name,since:Number(b.since)||0,until:Number(b.until)||0,kind:b.kind||'free'});if(a.length>28)a.splice(0,a.length-28);
-  }
-  function lifeRecent(c,hours){const cut=Date.now()-(Number(hours)||12)*3600000;return lifeTrail(c).filter(x=>Number(x.until||x.since)>=cut).slice(-5)}
-  function updateActivity(c,force){
-    if(!c)return null;if(presenceDormant(c)){c.life={};const fp=presence(c);if(fp){fp.frozen=true;fp.focus='';fp.thought='';fp.motive='';fp.nextInitiativeAt=0}return null}const now=nowTs(),p=presence(c);c.life=c.life&&typeof c.life==='object'?c.life:{};
-    let curLife=c.life,created=false,completed=[];
-    if(!curLife.name||!Number(curLife.since)||!Number(curLife.until)){
-      curLife=lifeMakeBlock(c,now,curLife.name||'');created=true;
-    }else{
-      curLife.version=LIFE_VERSION;
-      let guard=0;
-      while(Number(curLife.until)<=now&&guard<32){
-        completed.push(copy(curLife));lifeRemember(c,curLife);const start=Number(curLife.until)||now;curLife=lifeMakeBlock(c,start,curLife.name);guard++;
-      }
-      if(Number(curLife.until)<=now){const skippedFrom=Number(curLife.until)||now;curLife=lifeMakeBlock(c,now,curLife.name);completed.push({name:'plusieurs activités ordinaires',since:skippedFrom,until:now,kind:'summary'})}
-    }
-    c.life=curLife;c.life.version=LIFE_VERSION;
-    if(created){timelineAdd(c,'activity','Activité',curLife.name,curLife.since,{next:curLife.next});pEvent(c,'activity','Activité',curLife.name,curLife.since)}
-    if(completed.length){
-      const recent=completed.slice(-3).map(x=>x.name).join(' → '),detail=(completed.length>3?(completed.length+' étapes · '):'')+recent;
-      timelineAdd(c,'activity','Vie entre deux ouvertures',detail,now,{count:completed.length});pEvent(c,'activity','Temps écoulé',detail,now);if(p)p.lastLifeCatchupAt=now;
-    }
-    curLife.next=lifePeek(c,curLife.until,curLife.name);return curLife;
-  }
-  function activityContinuityText(c){
-    const a=lifeRecent(c,10);if(!a.length)return'';return a.map(x=>x.name+' ('+hhmm(x.since)+'–'+hhmm(x.until||x.since)+')').join(' ; ')
-  }
-  function activityBlock(c){const before=c&&c.life?c.life.name:'';const a=updateActivity(c,false);if(!a)return'';if(before!==a.name){try{saveContacts()}catch(e){}}
-    const recent=activityContinuityText(c);return '\n\nACTIVITÉ ACTUELLE\nTu es actuellement : '+a.name+'. Tu as commencé vers '+hhmm(a.since)+'. '+(a.next?'Ensuite, tu envisages plutôt : '+a.next+'. ':'')+
-      (recent?'Plus tôt dans les dernières heures : '+recent+'. ':'')+'Ce sont des éléments de continuité quotidienne, pas des sujets à réciter ni des événements extraordinaires.'}
 
   function presenceUpdate(c,force,conv){
     const p=presence(c);if(!p)return null;if(presenceDormant(c)){p.frozen=true;p.focus='';p.thought='';p.motive='';p.nextInitiativeAt=0;p.offlineGapMs=0;p.updatedAt=0;p.lastObservedAt=0;return p}p.frozen=false;const now=Date.now(),previousObserved=Number(p.lastObservedAt)||Number(p.updatedAt)||now;
@@ -798,11 +755,11 @@
   }
   function presenceBlock(c,conv){
     if(presenceDormant(c))return'';
-    const p=presenceUpdate(c,false,conv),life=c&&c.life||{},e=emotionSync(c,conv);if(!p)return'';const recentLife=activityContinuityText(c);
+    const p=presenceUpdate(c,false,conv),life=c&&c.life||{},e=emotionSync(c,conv);if(!p)return'';
     return '\n\nPRÉSENCE INTÉRIEURE — continuité, pas une consigne à réciter\n'+
       'Énergie '+pLevel(p.energy)+' ; envie de contact '+pLevel(p.connection)+' ; curiosité '+pLevel(p.curiosity)+' ; besoin d’autonomie '+pLevel(p.autonomy)+'.\n'+
       'Émotion vécue : '+emotionLabel(e)+' · intensité '+(e.level||2)+'/5 · '+emotionDuration(e)+'. Sous-ton : '+moodName(e.undertone).toLowerCase()+'. Cause retenue : '+e.cause+'.\n'+
-      'Activité interne : '+String(life.name||'rien de particulier')+(life.since?' depuis '+hhmm(life.since):'')+'. Focus : '+p.focus+'.'+(recentLife?' Plus tôt : '+recentLife+'.':'')+' Cette activité est un contexte silencieux : ne la transforme pas spontanément en récit de ce que tu fais.\n'+
+      'Activité interne : '+String(life.name||'rien de particulier')+(life.since?' depuis '+hhmm(life.since):'')+'. Focus : '+p.focus+'.'+' Cette activité est un contexte silencieux : ne la transforme pas spontanément en récit de ce que tu fais.\n'+
       'Ce qui flotte en arrière-plan : '+p.thought+'\n'+
       'Élan possible : '+p.motive+'.\n'+
       'Ces états servent à éviter une personnalité plate. Ils ne t’obligent ni à parler de toi, ni à écrire, ni à être disponible. Ne les annonce jamais comme des jauges et ne récite pas la cause de ton humeur.';
@@ -1183,7 +1140,7 @@
     const now=Date.now();let s='\n\nREPÈRE TEMPOREL\n'+dateLabel(now)+' · '+hhmm(now)+' · '+partDay(now)+'.';
     if(activityContextNeeded(q)){
       const life=updateActivity(c,false);
-      if(life&&life.name)s+=' Activité locale estimée : '+life.name+'. Cette donnée est indicative ; ne la transforme pas en récit si elle n’aide pas à répondre.';
+      if(life&&life.name)s+=' Activité en cours : '+life.name+'. Cette donnée est indicative ; ne la transforme pas en récit si elle n’aide pas à répondre.';
     }
     return s;
   }
@@ -1200,13 +1157,13 @@
   sysPrompt=function(c,conv){
     conv=conv||cur;c=c||(conv?CONTACTS.find(x=>x.id===conv.cid):null);if(!c)throw new Error('personnage introuvable');
     const U=uName(c),J=characterName(c),q=contextQuery(conv),H=window.Holo351;
-    let s='IDENTITÉ\nTu es '+J+(c.last?' '+c.last:'')+(c.age?' · '+c.age+' ans':'')+'. Tu échanges avec '+uDesc(c)+'. ';
+    let s='IDENTITÉ\nTu es '+J+(c.age?' · '+c.age+' ans':'')+'. Tu échanges avec '+uDesc(c)+'. ';
     const rel=H&&H.relationText?H.relationText(c,U):(c.relation?'Votre relation déclarée : '+c.relation+'. ':'');
     if(rel)s+=rel+' ';
     if(c.sex)s+='Sexe : '+c.sex+'. ';
     if(c.orient)s+='Orientation : '+c.orient+'. ';
     if(c.studio?.voice)s+='Voix : '+c.studio.voice+'. ';
-    s+='Vous êtes deux adultes. Les informations d’âge et d’identité déjà connues sont des faits de contexte, pas des hypothèses à redemander.\n';
+    s+='Vous vivez dans le monde réel contemporain. Vous êtes deux adultes. Les informations d’âge et d’identité déjà connues sont des faits de contexte, pas des hypothèses à redemander.\n';
     if(USER&&String(USER.description||'').trim())s+='\nÀ PROPOS DE '+U.toUpperCase()+' — description fournie par '+U+'\n'+clipText(USER.description,2200)+'\n';
     if((c.facts||'').trim())s+='\nFAITS STABLES ÉCRITS PAR '+U.toUpperCase()+'\n'+clipText(c.facts,1300)+'\n';
     /* Holo400 moderne est la source de personnalité. L'ancienne fiche c.per reste
@@ -1438,7 +1395,7 @@
     c.mindArchives=[...ids];c.mindResetAt=ts;
     c.jrn=jrn(c).filter(e=>e.ty==='socle').map(e=>Object.assign(e,{owner:'foundation',kind:'durable',active:true,replacedBy:'',expiresAt:0}));
     c.episodes=[];
-    c.aff=[];c.timeline=[];c.life={};c.lifeTrail=[];c.presence={};c.emotion={};c.threads='';c.silence=null;c.memMsg='';
+    c.aff=[];c.timeline=[];c.life={};delete c.lifeTrail;c.presence={};c.emotion={};c.threads='';c.silence=null;c.memMsg='';
     c.lastAuto=0;c.next=0;c.push=null;c.count={day:todayKey()};
     c.temp='calme';c.fond={fam:'calme',lvl:2};c.fv={v:famOf('calme')[3],e:famOf('calme')[4]};
     (c.gal||[]).forEach(g=>{g.used=0;g.last=0});
@@ -1578,7 +1535,7 @@
   const baseMakeDiagnostic=makeDiagnostic;
   makeDiagnostic=async function(){
     const d=await baseMakeDiagnostic(),now=Date.now();
-    d.v2={config:{...V2.cfg},trace:copy(V2.trace),interactions:copy(V2.interactionStats),conversationStates:CONVS.filter(v=>v&&v.geminiInteractionId).map(v=>({id:v.id,cid:v.cid,interactionId:v.geminiInteractionId,model:v.geminiModel||'',updatedAt:v.geminiUpdatedAt||0,ageMs:v.geminiUpdatedAt?now-v.geminiUpdatedAt:0,turns:(v.geminiTurns||[]).length,lastInputTokens:Number(v.geminiLastInputTokens)||0,rotationCount:Number(v.geminiRotationCount)||0,lastRotation:v.geminiLastRotation||null,imageContextOldestTs:Number(v.geminiImageContextOldestTs)||0,imageContextAgeMs:v.geminiImageContextOldestTs?now-Number(v.geminiImageContextOldestTs):0,imageContextCount:Number(v.geminiImageContextCount)||0})),longMemory:{mode:'local-source-only',segmentation:'anchor-windows-v2',maxSourcesPerEpisode:EP_MAX_SOURCES,backgroundAiCalls:0,recovery:copy(V2.episodeRecovery),contacts:CONTACTS.map(c=>({id:c.id,count:episodes(c).length,episodes:episodes(c).map(ep=>({id:ep.id,convId:ep.convId,fromTs:ep.fromTs,toTs:ep.toTs,importance:ep.importance,tags:ep.tags,origin:ep.origin,sourceCount:(ep.sources||[]).length}))}))},spotifyFeatures:{playlistAuthRev:Number(SPOT.authRev)||0,coop:SPOT.coop?{id:SPOT.coop.id||'',name:SPOT.coop.name||'',collaborative:!!SPOT.coop.collaborative}:null},holodream:{engine:'dedicated-generateContent',api:'v1beta',thinking:'high',safety:'BLOCK_NONE-adjustable',chatBridge:'neutral-only',rawBlocksInChat:false,sceneIntegrated:true,refugeContext:'read-only',blockTarget:'760-1050 words depending on block count',povDefault:String(BDCFG.last&&BDCFG.last.pov||'persona'),diagnostic:'promptFeedback + finishReason + safetyRatings + usageMetadata + responseId/modelVersion',blocks:Number(BDCFG.blocks)||5,maxOutputTokens:Number(BDCFG.maxOutputTokens)||16384,modelConfigured:String(BDCFG.model||'auto'),availableModels:(BDCFG.availableModels||[]).length,modelsUpdatedAt:Number(BDCFG.modelsUpdatedAt)||0,modelPriority:(BDCFG.model&&BDCFG.model!=='auto')?[BDCFG.model]:['gemini-3.1-pro-preview','gemini-3.8-flash','gemini-3.5-flash'],instructionsChars:String(BDCFG.instructions||'').length,listCounts:{focus:(BDCFG.focus||[]).length,zones:(BDCFG.zones||[]).length,dynamics:(BDCFG.dynamics||[]).length,words:(BDCFG.words||[]).length},replays:(BDCFG.replays||[]).map(r=>({id:r.id,title:r.title,rating:r.rating,ts:r.ts,contactId:r.contactId,blockCount:r.blockCount,model:r.model||'',pov:r.pov||'persona',audioCachedBlocks:Number(r.audioCachedBlocks)||0,audioBytes:Number(r.audioBytes)||0,audioVoice:r.audioVoice||''})),last:(window.__lastHoloDream||window.__lastBraindance)?copy(window.__lastHoloDream||window.__lastBraindance):null},actions:{categories:(ACTCFG.categories||[]).length,count:allActions().length,actorName:ACTCFG.userActorName||'',replyPolicy:'no-identical-mirror · reply cooldown 90s · spontaneous cooldown 5min + 2 user turns'},reactionPolicy:'no-identical-standalone-echo',spotifyReplyPolicy:'react-now · mood-weighted reaction mode (lyrics≤8 words|melody|fit|relation) · taste signal · never-countershare-immediately · deferred-intent-5-to-10-min · 12h-repeat-guard',refuge:(()=>{const c=C(),r=c&&ensureRefuge(c);return r?{name:r.name,rooms:r.rooms.length,currentRoom:(refugeCurrentRoom(c)||{}).name||'',autoEvents:!!r.autoEvents,eventCount:(r.events||[]).length,proposals:{pending:r.proposals.filter(p=>p.status==='pending').length,pendingFromUser:r.proposals.filter(p=>p.status==='pending'&&p.by!=='character').length,pendingFromCharacter:r.proposals.filter(p=>p.status==='pending'&&p.by==='character').length,accepted:r.proposals.filter(p=>p.status==='accepted').length,rejected:r.proposals.filter(p=>p.status==='rejected').length,ideaDue:!!r.ideaDue,lastCharacterProposalTs:Number(r.lastCharacterProposalTs)||0,recent:r.proposals.slice(-8).map(p=>({id:p.id,by:p.by,status:p.status,kind:p.kind,summary:p.summary}))}}:null})(),security:{keystore:!!secureNative(),secretKeys:[...SECURE_KEYS]},decommissioned:{backup:true,restore:true,phoneCall:true},timeline:CONTACTS.map(c=>({id:c.id,items:timeline(c)})),activity:CONTACTS.map(c=>({id:c.id,life:copy(c.life||null),trail:copy(lifeRecent(c,24))})),presence:CONTACTS.map(c=>({id:c.id,state:copy(presenceUpdate(c,false,null)),emotion:copy(emotionSync(c,null)),decision:copy(presence(c).lastDecision||null)}))};
+    d.v2={config:{...V2.cfg},trace:copy(V2.trace),interactions:copy(V2.interactionStats),conversationStates:CONVS.filter(v=>v&&v.geminiInteractionId).map(v=>({id:v.id,cid:v.cid,interactionId:v.geminiInteractionId,model:v.geminiModel||'',updatedAt:v.geminiUpdatedAt||0,ageMs:v.geminiUpdatedAt?now-v.geminiUpdatedAt:0,turns:(v.geminiTurns||[]).length,lastInputTokens:Number(v.geminiLastInputTokens)||0,rotationCount:Number(v.geminiRotationCount)||0,lastRotation:v.geminiLastRotation||null,imageContextOldestTs:Number(v.geminiImageContextOldestTs)||0,imageContextAgeMs:v.geminiImageContextOldestTs?now-Number(v.geminiImageContextOldestTs):0,imageContextCount:Number(v.geminiImageContextCount)||0})),longMemory:{mode:'local-source-only',segmentation:'anchor-windows-v2',maxSourcesPerEpisode:EP_MAX_SOURCES,backgroundAiCalls:0,recovery:copy(V2.episodeRecovery),contacts:CONTACTS.map(c=>({id:c.id,count:episodes(c).length,episodes:episodes(c).map(ep=>({id:ep.id,convId:ep.convId,fromTs:ep.fromTs,toTs:ep.toTs,importance:ep.importance,tags:ep.tags,origin:ep.origin,sourceCount:(ep.sources||[]).length}))}))},spotifyFeatures:{playlistAuthRev:Number(SPOT.authRev)||0,coop:SPOT.coop?{id:SPOT.coop.id||'',name:SPOT.coop.name||'',collaborative:!!SPOT.coop.collaborative}:null},holodream:{engine:'dedicated-generateContent',api:'v1beta',thinking:'high',safety:'BLOCK_NONE-adjustable',chatBridge:'neutral-only',rawBlocksInChat:false,sceneIntegrated:true,refugeContext:'read-only',blockTarget:'760-1050 words depending on block count',povDefault:String(BDCFG.last&&BDCFG.last.pov||'persona'),diagnostic:'promptFeedback + finishReason + safetyRatings + usageMetadata + responseId/modelVersion',blocks:Number(BDCFG.blocks)||5,maxOutputTokens:Number(BDCFG.maxOutputTokens)||16384,modelConfigured:String(BDCFG.model||'auto'),availableModels:(BDCFG.availableModels||[]).length,modelsUpdatedAt:Number(BDCFG.modelsUpdatedAt)||0,modelPriority:(BDCFG.model&&BDCFG.model!=='auto')?[BDCFG.model]:['gemini-3.1-pro-preview','gemini-3.8-flash','gemini-3.5-flash'],instructionsChars:String(BDCFG.instructions||'').length,listCounts:{focus:(BDCFG.focus||[]).length,zones:(BDCFG.zones||[]).length,dynamics:(BDCFG.dynamics||[]).length,words:(BDCFG.words||[]).length},replays:(BDCFG.replays||[]).map(r=>({id:r.id,title:r.title,rating:r.rating,ts:r.ts,contactId:r.contactId,blockCount:r.blockCount,model:r.model||'',pov:r.pov||'persona',audioCachedBlocks:Number(r.audioCachedBlocks)||0,audioBytes:Number(r.audioBytes)||0,audioVoice:r.audioVoice||''})),last:(window.__lastHoloDream||window.__lastBraindance)?copy(window.__lastHoloDream||window.__lastBraindance):null},actions:{categories:(ACTCFG.categories||[]).length,count:allActions().length,actorName:ACTCFG.userActorName||'',replyPolicy:'no-identical-mirror · reply cooldown 90s · spontaneous cooldown 5min + 2 user turns'},reactionPolicy:'no-identical-standalone-echo',spotifyReplyPolicy:'react-now · mood-weighted reaction mode (lyrics≤8 words|melody|fit|relation) · taste signal · never-countershare-immediately · deferred-intent-5-to-10-min · 12h-repeat-guard',refuge:(()=>{const c=C(),r=c&&ensureRefuge(c);return r?{name:r.name,rooms:r.rooms.length,currentRoom:(refugeCurrentRoom(c)||{}).name||'',autoEvents:!!r.autoEvents,eventCount:(r.events||[]).length,proposals:{pending:r.proposals.filter(p=>p.status==='pending').length,pendingFromUser:r.proposals.filter(p=>p.status==='pending'&&p.by!=='character').length,pendingFromCharacter:r.proposals.filter(p=>p.status==='pending'&&p.by==='character').length,accepted:r.proposals.filter(p=>p.status==='accepted').length,rejected:r.proposals.filter(p=>p.status==='rejected').length,ideaDue:!!r.ideaDue,lastCharacterProposalTs:Number(r.lastCharacterProposalTs)||0,recent:r.proposals.slice(-8).map(p=>({id:p.id,by:p.by,status:p.status,kind:p.kind,summary:p.summary}))}}:null})(),security:{keystore:!!secureNative(),secretKeys:[...SECURE_KEYS]},decommissioned:{backup:true,restore:true,phoneCall:true},timeline:CONTACTS.map(c=>({id:c.id,items:timeline(c)})),activity:CONTACTS.map(c=>({id:c.id,life:copy(c.life||null)})),presence:CONTACTS.map(c=>({id:c.id,state:copy(presenceUpdate(c,false,null)),emotion:copy(emotionSync(c,null)),decision:copy(presence(c).lastDecision||null)}))};
     const voiceSessions=CONVS.flatMap(v=>(v.voiceSessions||[]).map(x=>({convId:v.id,cid:v.cid,id:x.id||'',agentId:x.agentId||'',startedAt:Number(x.startedAt)||0,endedAt:Number(x.endedAt)||0,turnCount:Number(x.turnCount||x.turns)||0,rawTagTurns:Number(x.rawTagTurns)||0,elevenConversationId:x.elevenConversationId||'',geminiBridge:x.geminiBridge||'',geminiBridgeAt:Number(x.geminiBridgeAt)||0,geminiInteractionId:x.geminiInteractionId||'',reason:x.reason||''})));
     d.voiceLive={version:'4.8.0',provider:'ElevenAgents',agentConfigured:!!String(VOICE&&VOICE.agentId||'').trim(),agentId:String(VOICE&&VOICE.agentId||''),pendingContacts:CONTACTS.filter(c=>c&&c.voice450Pending).length,historyEntries:CONTACTS.reduce((n,c)=>n+(Array.isArray(c.voice450History)?c.voice450History.length:0),0),totalSessions:voiceSessions.length,pendingBridges:voiceSessions.filter(x=>['pending','retry','processing'].includes(String(x.geminiBridge||''))).length,deliveredBridges:voiceSessions.filter(x=>x.geminiBridge==='delivered').length,closedBridges:voiceSessions.filter(x=>['superseded','orphaned','closed'].includes(String(x.geminiBridge||''))).length,sessions:voiceSessions};
     d.betterInteractions460={version:'4.8.0',deferredMusic:{minDelayMs:DEFERRED_MUSIC_MIN,maxDelayMs:DEFERRED_MUSIC_MAX,expiresAfterMs:DEFERRED_MUSIC_EXPIRE,pending:CONTACTS.reduce((n,c)=>n+pendingDeferredMusic(c).length,0),contacts:CONTACTS.map(c=>({id:c.id,intents:copy(deferredList(c))}))},sceneActivities:CONTACTS.map(c=>({id:c.id,activity:copy(c.sceneActivity||null),musicListenAvatars:(c.av||[]).map((a,i)=>a&&a.sceneActivity==='music_listen'?i:null).filter(i=>i!==null)})),sceneMedia:{unseen:CONVS.reduce((n,v)=>n+(v.msgs||[]).filter(m=>m&&m.w==='character'&&(m.img||m.imgId)&&m.sceneMediaUnseen&&!m.sceneSeenAt).length,0),seen:CONVS.reduce((n,v)=>n+(v.msgs||[]).filter(m=>m&&m.w==='character'&&(m.img||m.imgId)&&m.sceneSeenAt).length,0)},sceneSpeech:{wps:(typeof sceneSpeechCfg==='function'?sceneSpeechCfg().wps:6),wordByWord:true,punctuationBreath:true,holodream:true}};
@@ -1600,7 +1557,7 @@
       if(clearExpiredSceneActivity(c))changed=true;
       if(!c.presence||Number(c.presence.version)!==PRESENCE_VERSION)changed=true;presence(c);
       if(!c.emotion||Number(c.emotion.version)!==EMOTION_VERSION)changed=true;emotion(c,null);
-      if(!Array.isArray(c.lifeTrail)){c.lifeTrail=[];changed=true}
+      if('lifeTrail' in c){delete c.lifeTrail;changed=true}
       (c.jrn||[]).forEach(e=>{const m=memoryMeta(e.ty,e);['owner','kind','expiresAt','source','confidence','importance','confirmedAt','replaces','replacedBy','active'].forEach(k=>{if(e[k]===undefined){e[k]=m[k];changed=true}})});
       (c.aff||[]).forEach(e=>{if(e.strength===undefined){e.strength=e.st==='ok'?4:2;changed=true}if(e.confidence===undefined){e.confidence=e.st==='ok'?.9:.62;changed=true}if(!e.source){e.source=e.st==='ok'?'explicit':'inference';changed=true}if(!e.firstSeen){e.firstSeen=e.ts||nowTs();changed=true}if(e.lastConfirmed===undefined){e.lastConfirmed=e.st==='ok'?(e.ts||nowTs()):0;changed=true}if(!e.why)e.why=e.w||''});
       (c.gal||[]).forEach(g=>{const before=JSON.stringify([g.context,g.people,g.place,g.privacy,g.firstSeen]);galMeta(g);if(before!==JSON.stringify([g.context,g.people,g.place,g.privacy,g.firstSeen]))changed=true});
@@ -1743,10 +1700,6 @@
     const mh=document.createElement('div');mh.className='sect';mh.textContent='Humeur vivante';B.append(mh);
     const mood=document.createElement('div');mood.className='note';mood.innerHTML='<b>'+emotionLabel(e)+' · '+lvlName(e.level||2)+'</b><br>'+emotionDuration(e)+' · sous-ton '+moodName(e.undertone).toLowerCase()+'<br><span style="color:var(--dim)">Cause retenue : '+String(e.cause||'rythme de la journée')+'. Stabilité '+pLevel(e.stability)+'.</span>';B.append(mood);
 
-    const lh=document.createElement('div');lh.className='sect';lh.textContent='Vie entre les messages';B.append(lh);
-    const lnote=document.createElement('div');lnote.className='note';const trail=lifeRecent(c,10);
-    lnote.innerHTML='<b>Maintenant : '+String(life.name||'rien de particulier')+'</b>'+(life.next?'<br>Ensuite : '+String(life.next):'')+
-      (trail.length?'<br><span style="color:var(--dim)">Dernières heures : '+trail.map(x=>String(x.name)+' · '+hhmm(x.since)).join(' → ')+'</span>':'<br><span style="color:var(--dim)">La continuité quotidienne se construira avec le temps.</span>');B.append(lnote);
 
     const eh=document.createElement('div');eh.className='sect';eh.textContent='Élan du moment';B.append(eh);
     const motive=document.createElement('div');motive.className='note';motive.innerHTML='<b>'+(decision.allow?'Initiative plausible':'Pas de raison forte d’écrire maintenant')+'</b><br>'+decision.reason+'<br><span style="color:var(--dim)">'+p.motive+' · décision locale, jamais une obligation.</span>';B.append(motive);

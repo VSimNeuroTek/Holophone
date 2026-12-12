@@ -50,6 +50,13 @@ const assert=require('node:assert/strict');
   await p.waitForFunction(()=>bootReady);
   assert.equal(await p.evaluate(()=>PortraitStudio.count(C())),10);
   assert.equal(await p.evaluate(()=>FAM.every(([mood])=>C().av[PortraitStudio.index(C(),{mood})].mood===mood)),true);
+  await p.evaluate(()=>{
+   const c=C();
+   Object.assign(c.origin351,{setupPending:false,presenceFrozen:false,awaitingAwakening:false,awakeningActive:false});
+   c.life={name:'travail',until:Date.now()+3600000};
+   HolophoneV2.presence.update(c,true,null);
+   if(c.life.name||c.life.next||c.life.until)throw Error('Activité planifiée résiduelle');
+  });
   assert.deepEqual(errors,[]);
  } catch(e) {
   console.error((await p.locator('body').innerText()).slice(-800));
