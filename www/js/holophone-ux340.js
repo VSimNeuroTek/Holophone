@@ -1,4 +1,4 @@
-/* Holophone 3.4.0 — Ergo + Prompt Diet UI
+/* Holophone 4.1.1 — Ergo + Prompt Diet UI
    - Spotify: compact -> résultats plein écran -> sélection focalisée
    - Refuge: actions flottantes + accordéons Maison / Pièces / Historique
    - Textareas: hauteur mémorisée, panneaux toujours repliés par défaut
@@ -176,5 +176,5 @@
     };
   }catch(e){console.warn('3.4 Refuge UX',e)}
 
-  window.HolophoneUX340={version:'3.4.0',rememberHeight,collapseSettings};
+  window.HolophoneUX340={version:'4.7.1',rememberHeight,collapseSettings};
 })();

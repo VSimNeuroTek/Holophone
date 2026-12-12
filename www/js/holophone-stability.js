@@ -4,7 +4,7 @@
 (() => {
   'use strict';
 
-  const STABLE_VERSION = '3.4.1';
+  const STABLE_VERSION='4.7.1';
   const SCHEMA_VERSION = 3200;
   const SCHEMA_KEY = 'v3.schemaVersion';
   const MIGRATION_LOG_KEY = 'v3.migrationLog';
@@ -347,8 +347,8 @@
 
   function checkInteractionIsolation(){
     let legacy=0;
-    try{CONVS.forEach(v=>(v.ai||[]).forEach(x=>{const t=String(x&&x.content||'');if(/^\s*\[BRAINDANCE (STUDIO|bloc)/i.test(t))legacy++}))}catch(e){}
-    return makeCheck('bd-isolation','Isolation Braindance / chat','ok',legacy?legacy+' trace(s) legacy détectée(s), filtrées par le moteur':'aucune trace brute détectée');
+    try{CONVS.forEach(v=>(v.ai||[]).forEach(x=>{const t=String(x&&x.content||'');if(/^\s*\[(?:HOLODREAM|BRAINDANCE) (STUDIO|bloc)/i.test(t))legacy++}))}catch(e){}
+    return makeCheck('hd-isolation','Isolation HoloDream / chat','ok',legacy?legacy+' trace(s) legacy détectée(s), filtrées par le moteur':'aucune trace brute détectée');
   }
 
   async function runHealthChecks(opt={}){
@@ -389,7 +389,7 @@
     const actions=[];
     try{
       try{if(typeof normalizeActions==='function'){normalizeActions();actions.push('interactions normalisées')}}catch(e){}
-      try{if(typeof bdNormalizeCfg==='function'){bdNormalizeCfg();actions.push('Braindance normalisée')}}catch(e){}
+      try{if(typeof bdNormalizeCfg==='function'){bdNormalizeCfg();actions.push('HoloDream normalisé')}}catch(e){}
       try{if(typeof audioNormalize==='function'){audioNormalize();actions.push('bibliothèque audio normalisée')}}catch(e){}
       try{
         if(typeof THEME==='object'){
@@ -418,7 +418,7 @@
     tests.push(recipeAssert('interactions','Droits interactions',typeof actionUsableBy==='function'&&typeof normalizeActions==='function','garde-fous présents'));
     tests.push(recipeAssert('backup','Sauvegarde complète',typeof buildBackup==='function'&&typeof applyBackup==='function','export/import présents'));
     tests.push(recipeAssert('diagnostic','Diagnostic',typeof makeDiagnostic==='function'&&typeof idbInventory==='function','moteur présent'));
-    tests.push(recipeAssert('braindance','Moteur Braindance',typeof bdRequest==='function'&&String(bdRequest).includes('generateContent'),'generateContent dédié'));
+    tests.push(recipeAssert('holodream','Moteur HoloDream',typeof bdRequest==='function'&&String(bdRequest).includes('generateContent'),'generateContent dédié'));
     tests.push(recipeAssert('presence','Moteur de présence persona',!!(window.HolophoneV2&&window.HolophoneV2.presence&&typeof window.HolophoneV2.presence.update==='function'),'présence persistante'));
     const health=await runHealthChecks({quiet:true});
     tests.push(recipeAssert('health','Santé sans panne critique',health.status!=='fail','santé='+health.status));
@@ -476,7 +476,7 @@
   function captureRuntimeCheckpoint(){
     const cp={
       ts:Date.now(),contacts:copy(CONTACTS),convs:copy(CONVS),curCt:String(curCt||''),
-      auto:copy(AUTO),voice:copy(VOICE),search:copy(SEARCH),gen:copy(GEN),braindance:copy(BDCFG),
+      auto:copy(AUTO),voice:copy(VOICE),search:copy(SEARCH),gen:copy(GEN),holodream:copy(BDCFG),
       actions:copy(ACTCFG),user:copy(USER),spot:copy(SPOT),theme:copy(THEME),startup:copy(STARTCFG),audio:copy(AUDIOCFG),
       api:copy(API),privacy:(typeof PRIVACYCFG!=='undefined'?copy(PRIVACYCFG):null),language:(window.HolophoneI18n?copy(window.HolophoneI18n.exportState()):null),v2:(window.HolophoneV2&&window.HolophoneV2.cfg)?copy(window.HolophoneV2.cfg):null
     };
@@ -487,7 +487,7 @@
     cp=cp||state.restorePoint;if(!cp)return false;
     CONTACTS=copy(cp.contacts)||[];CONVS=copy(cp.convs)||[];curCt=cp.curCt||((CONTACTS[0]&&CONTACTS[0].id)||null);cur=null;
     Object.assign(AUTO,copy(cp.auto)||{});Object.assign(VOICE,copy(cp.voice)||{});Object.assign(SEARCH,copy(cp.search)||{});Object.assign(GEN,copy(cp.gen)||{});
-    Object.assign(BDCFG,copy(cp.braindance)||{});ACTCFG=copy(cp.actions)||ACTCFG;Object.assign(USER,copy(cp.user)||{});Object.assign(SPOT,copy(cp.spot)||{});
+    Object.assign(BDCFG,copy(cp.holodream||cp.braindance)||{});ACTCFG=copy(cp.actions)||ACTCFG;Object.assign(USER,copy(cp.user)||{});Object.assign(SPOT,copy(cp.spot)||{});
     Object.assign(THEME,copy(cp.theme)||{});STARTCFG=copy(cp.startup)||STARTCFG;AUDIOCFG=copy(cp.audio)||AUDIOCFG;Object.assign(API,copy(cp.api)||{});if(cp.privacy&&typeof PRIVACYCFG!=='undefined'){PRIVACYCFG=copy(cp.privacy)||PRIVACYCFG}
     if(cp.v2&&window.HolophoneV2&&window.HolophoneV2.cfg)Object.assign(window.HolophoneV2.cfg,copy(cp.v2));
     try{normalizeActions()}catch(e){}try{bdNormalizeCfg()}catch(e){}try{audioNormalize()}catch(e){}try{applyUiTheme(THEME.ui)}catch(e){}

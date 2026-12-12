@@ -3,8 +3,8 @@
    les nouveaux sous-systèmes vivent ici afin de commencer la modularisation. */
 (() => {
   const V2 = window.HolophoneV2 = {
-    version: '3.4.1',
-    cfg: { biometric:false, handsFree:false, route:'speaker', autoBackup:true,
+    version:'4.7.1',
+    cfg: { biometric:false, handsFree:false, route:'speaker', autoBackup:false,
       interactionRetentionDays:55, interactionRotateTokens:60000, interactionRotateTurns:110,
       imageContextTtlHours:2 },
     trace: {
@@ -37,7 +37,7 @@
   async function loadCfg(){
     try{const x=await Store.get(cfgKey);if(x)Object.assign(V2.cfg,JSON.parse(x))}catch(e){}
     V2.cfg.biometric=!!V2.cfg.biometric;V2.cfg.handsFree=!!V2.cfg.handsFree;
-    V2.cfg.autoBackup=V2.cfg.autoBackup!==false;V2.cfg.route=V2.cfg.route||'speaker';
+    V2.cfg.autoBackup=false;V2.cfg.handsFree=false;V2.cfg.route=V2.cfg.route||'speaker';
     V2.cfg.interactionRetentionDays=[1,7,14,28,55].includes(Number(V2.cfg.interactionRetentionDays))?Number(V2.cfg.interactionRetentionDays):55;
     V2.cfg.interactionRotateTokens=[0,40000,60000,80000,100000].includes(Number(V2.cfg.interactionRotateTokens))
       ?Number(V2.cfg.interactionRotateTokens):60000;
@@ -76,7 +76,7 @@
   }
   function repeatPrompt(conv){
     if(!conv)return'';
-    const last=(conv.msgs||[]).filter(m=>m.w==='character'&&m.t&&!isBraindanceUiMessage(conv,m)).slice(-14).map(m=>String(m.t).trim()).filter(Boolean);
+    const last=(conv.msgs||[]).filter(m=>m.w==='character'&&m.t&&!isHoloDreamUiMessage(conv,m)).slice(-14).map(m=>String(m.t).trim()).filter(Boolean);
     if(!last.length)return'';
     return '\n\nANTI-RÉPÉTITION COMPORTEMENTALE\nDans tes messages récents tu as déjà utilisé ces formulations/idées :\n'+
       last.slice(-9).map(x=>'· '+x.slice(0,140)).join('\n')+
@@ -92,9 +92,10 @@
       mood:{type:'string'},lvl:{type:'integer',minimum:1,maximum:5},
       react:{type:'string'},img:{type:'string'},yt:{type:'string'},mus:{type:'string'},
       pl:{type:'string'},coop:{type:'boolean'},act:{type:'string'},room:{type:'string'},
+      voice:{type:'boolean'},voiceIntent:{type:'string'},
       refugeDecisionId:{type:'string'},refugeDecision:{type:'string'},
       refugeProposalName:{type:'string'},refugeProposalDescription:{type:'string'},
-      taste:{type:'integer'},att:{type:'boolean'},fin:{type:'boolean'}
+      taste:{type:'integer'},att:{type:'boolean'},fin:{type:'boolean'},awake:{type:'array',items:{type:'string'}}
     },
     required:['m','refugeDecisionId','refugeDecision','refugeProposalName','refugeProposalDescription']
   };
@@ -105,28 +106,49 @@
     steps.filter(s=>s&&s.type==='model_output').forEach(s=>(s.content||[]).forEach(c=>{if(c&&c.type==='text'&&c.text)out.push(c.text)}));
     return out.join('').trim();
   }
-  function isBraindanceInternalAi(x){
-    return !!(x&&(/^\[BRAINDANCE (?:STUDIO|bloc)\b/i.test(String(x.content||''))||x.bdInternal===true));
+  function isHoloDreamInternalAi(x){
+    return !!(x&&(/^\[(?:HOLODREAM|BRAINDANCE) (?:STUDIO|bloc)\b/i.test(String(x.content||''))||x.bdInternal===true));
   }
-  function isBraindanceUiMessage(conv,m){
+  function isHoloDreamUiMessage(conv,m){
     if(!m)return false;if(m.bd===true)return true;
     const ts=Number(m.ts)||0;if(!ts||m.w!=='character')return false;
-    return (conv&&conv.ai||[]).some(x=>x&&x.role==='assistant'&&/^\[BRAINDANCE bloc\b/i.test(String(x.content||''))&&Math.abs((Number(x.ts)||0)-ts)<1500);
+    return (conv&&conv.ai||[]).some(x=>x&&x.role==='assistant'&&/^\[(?:HOLODREAM|BRAINDANCE) bloc\b/i.test(String(x.content||''))&&Math.abs((Number(x.ts)||0)-ts)<1500);
   }
   function interactionPendingStart(conv){
     if(Number.isInteger(conv&&conv.geminiAiCursor))return Math.max(0,Math.min(conv.geminiAiCursor,(conv.ai||[]).length));
     const a=(conv&&conv.ai)||[];for(let i=a.length-1;i>=0;i--)if(a[i]&&a[i].role==='assistant')return i+1;return 0;
   }
+  function interactionAiText(x){
+    if(!x)return'';let text=String(x.content||'').trim();
+    if(x.role==='assistant'&&text&&text[0]==='{')try{const o=JSON.parse(text);if(o&&Array.isArray(o.m))text=o.m.map(v=>String(v||'').trim()).filter(Boolean).join(' ')}catch(_){ }
+    return text.replace(/\s+/g,' ').trim();
+  }
+  function interactionVoiceBridge(conv,group,sessionId){
+    const c=CONTACTS.find(x=>x.id===(conv&&conv.cid)),U=c?uName(c):String(USER&&USER.name||'Toi'),J=c?characterName(c):'Persona';
+    const lines=(group||[]).map(x=>{const txt=interactionAiText(x);if(!txt)return'';return (x.role==='assistant'?J:U)+' : '+txt}).filter(Boolean);
+    if(!lines.length)return'';
+    return '[CONVERSATION VOCALE CANONIQUE — SESSION '+String(sessionId||'').slice(0,96)+']\n'+lines.join('\n')+'\n[FIN CONVERSATION VOCALE CANONIQUE]\nCette conversation a réellement eu lieu dans Holophone. Considère les paroles de '+J+' comme tes propres paroles déjà prononcées et poursuis sans les contredire par oubli.';
+  }
   function interactionPending(conv,hist){
-    const a=(conv&&conv.ai)||[],start=interactionPendingStart(conv);
-    let pending=a.slice(start).filter(x=>x&&x.role==='user'&&!isBraindanceInternalAi(x));
-    if(!pending.length&&Array.isArray(hist))pending=hist.slice().reverse().filter(x=>x&&x.role==='user'&&!isBraindanceInternalAi(x)).slice(0,1).reverse();
-    return{start,pending};
+    const a=(conv&&conv.ai)||[],start=interactionPendingStart(conv),src=a.slice(start).filter(x=>x&&!isHoloDreamInternalAi(x)),pending=[],voiceSessionIds=[];
+    for(let i=0;i<src.length;){
+      const x=src[i];
+      if(x&&x.voiceAgent&&x.voiceSessionId){
+        const sid=String(x.voiceSessionId),group=[];let j=i;
+        while(j<src.length&&src[j]&&src[j].voiceAgent&&String(src[j].voiceSessionId||'')===sid){group.push(src[j]);j++}
+        const bridge=interactionVoiceBridge(conv,group,sid);if(bridge){pending.push({role:'user',content:bridge,voiceBridge:true,voiceSessionId:sid});voiceSessionIds.push(sid)}
+        i=j;continue;
+      }
+      if(x&&x.role==='user')pending.push(x);i++;
+    }
+    if(!pending.length&&Array.isArray(hist))pending.push(...hist.slice().reverse().filter(x=>x&&x.role==='user'&&!isHoloDreamInternalAi(x)).slice(0,1).reverse());
+    return{start,pending,voiceSessionIds};
   }
   function bootstrapTranscript(conv,pendingText){
-    const c=CONTACTS.find(x=>x.id===(conv&&conv.cid)),U=c?uName(c):'V',J=c?characterName(c):'Persona';
+    const c=CONTACTS.find(x=>x.id===(conv&&conv.cid)),U=c?uName(c):String(USER&&USER.name||'Toi'),J=c?characterName(c):'Persona';
     const mem=c?episodeBootstrap(c,pendingText||''):'';
-    let list=(conv&&conv.msgs||[]).filter(m=>m&&m.w!=='sys'&&!isBraindanceUiMessage(conv,m)&&(m.t||m.cap||m.mus||m.yt||m.img||m.imgId)).slice(-8);
+    const bridgedVoiceIds=new Set(Array.from(String(pendingText||'').matchAll(/\[CONVERSATION VOCALE CANONIQUE — SESSION ([^\]]+)\]/g),m=>String(m[1]||'')));
+    let list=(conv&&conv.msgs||[]).filter(m=>m&&m.w!=='sys'&&!isHoloDreamUiMessage(conv,m)&&(m.t||m.cap||m.mus||m.yt||m.img||m.imgId)&&!(m.voiceSessionId&&bridgedVoiceIds.has(String(m.voiceSessionId)))).slice(-8);
     if(list.length){const last=list[list.length-1];if(last.w==='v'&&last.t&&pendingText&&normText(pendingText).includes(normText(last.t).slice(0,80)))list=list.slice(0,-1)}
     let recent='';
     if(list.length)recent='[REPRISE LOCALE RÉCENTE — SOURCE BRUTE, NE PAS RÉINTERPRÉTER]\n'+list.map(m=>{
@@ -150,9 +172,16 @@
     });
     let text=texts.join('\n\n').trim();
     if(!text&&Array.isArray(hist)&&hist.length)text=String(hist[hist.length-1].content||'').trim();
+    /* 3.5.1 : lorsqu’une photo est envoyée par Toi, sa référence optionnelle peut
+       aider le modèle à reconnaître la personne sans être injectée à chaque tour. */
+    const userRef=String(window.HOLO_USER_REF_DATA||'');
+    if(imageCount&&/^data:image\//.test(userRef)){
+      blocks.push({type:'image',mime_type:dataMime(userRef),data:dataB64(userRef)});
+      text='[IMAGE DE RÉFÉRENCE DE '+String(USER&&USER.name||'Toi').toUpperCase()+' : utilise-la seulement pour reconnaître son identité dans l’image envoyée, pas comme décor ni comme événement.]\n'+text;
+    }
     if(bootstrap){const b=bootstrapTranscript(conv,text);if(b)text=b+'\n[NOUVEAU TOUR]\n'+text}
     blocks.push({type:'text',text:text||'[continue naturellement la conversation]'});
-    return{blocks,start:p.start,text,imageTs,imageCount};
+    return{blocks,start:p.start,text,imageTs,imageCount,voiceSessionIds:p.voiceSessionIds||[]};
   }
   function interactionPayload(inp){
     const blocks=(inp&&Array.isArray(inp.blocks))?inp.blocks:[];
@@ -273,7 +302,10 @@
       if(previous&&staleInteraction(e.httpStatus,e.apiMessage||e.message)){
         restarted=true;rotation.rotate=true;rotation.reason='stale';
         V2.interactionStats.restarts++;
-        conv.geminiInteractionId='';conv.geminiTurns=[];delete conv.geminiAiCursor;
+        /* 4.7.1 : conserver le curseur le temps de reconstruire l'input. Ainsi,
+           un transcript vocal ElevenAgents encore non remis à Gemini reste
+           intégralement ponté même si previous_interaction_id vient d'expirer. */
+        conv.geminiInteractionId='';conv.geminiTurns=[];
         inp=interactionInput(conv,hist,true);payload=interactionPayload(inp);body={...body,input:payload};delete body.previous_interaction_id;
         V2.trace.lastAttempt={
           ts:Date.now(),api:'interactions-v1',model,
@@ -314,6 +346,9 @@
     conv.geminiTurns.push({id:newId,previous:prevId,cursorBefore:inp.start,cursorAfter:(conv.ai||[]).length,ts:Date.now(),model});
     if(conv.geminiTurns.length>120)conv.geminiTurns.splice(0,conv.geminiTurns.length-120);
     conv.geminiInteractionId=newId;conv.geminiAiCursor=(conv.ai||[]).length;conv.geminiModel=model;conv.geminiUpdatedAt=Date.now();
+    if(Array.isArray(inp.voiceSessionIds)&&inp.voiceSessionIds.length&&Array.isArray(conv.voiceSessions)){
+      const delivered=new Set(inp.voiceSessionIds.map(String));conv.voiceSessions.forEach(v=>{if(v&&delivered.has(String(v.id||''))){v.geminiBridge='delivered';v.geminiBridgeAt=Date.now();v.geminiInteractionId=newId}});
+    }
     conv.geminiLastInputTokens=usageInputTokens(d.usage);
     if(restarted){conv.geminiImageContextOldestTs=0;conv.geminiImageContextCount=0}
     if(inp.imageCount){
@@ -482,7 +517,7 @@
     budget=Math.max(1200,Math.min(4800,Number(budget)||3400));
     const words=[...new Set(jnorm(query||'').split(' ').filter(w=>w.length>4&&!STOPW.has(w)))];
     const plan=[
-      ['socle','SOCLE DÉFINI PAR V — fondation du personnage',6,3],
+      ['socle','SOCLE DÉFINI PAR '+uName(c).toUpperCase()+' — fondation du personnage',6,3],
       ['grave','SOUVENIRS GRAVÉS',6,3],
       ['moi','FAITS SUR '+uName(c).toUpperCase()+' — propriétaire : '+uName(c),5,2],
       ['elle','FAITS SUR '+String(characterName(c)).toUpperCase()+' — propriétaire : '+String(characterName(c)),4,2],
@@ -580,10 +615,11 @@
 
   /* ---------- présence intérieure 3.2 : émotion, temps, vie autonome ---------- */
   const PRESENCE_VERSION=2,EMOTION_VERSION=1,LIFE_VERSION=2;
+  function presenceDormant(c){const o=c&&c.origin351;return !!(o&&(o.setupPending||o.awaitingAwakening||o.awakeningActive||o.presenceFrozen))}
   function presence(c){
     if(!c)return null;
     const d={version:PRESENCE_VERSION,updatedAt:0,lastObservedAt:0,offlineGapMs:0,lastGapEventTs:0,
-      energy:55,connection:50,curiosity:55,autonomy:50,focus:'',thought:'',motive:'',motiveTs:0,
+      energy:55,connection:50,curiosity:55,autonomy:50,focus:'',thought:'',motive:'',motiveTs:0,frozen:false,
       recent:[],lastInitiativeAt:0,lastInitiativeMotive:'',lastDecision:null,lastDecisionTs:0,lastLifeCatchupAt:0};
     c.presence=c.presence&&typeof c.presence==='object'?c.presence:{};
     Object.keys(d).forEach(k=>{if(c.presence[k]===undefined)c.presence[k]=copy(d[k])});
@@ -625,7 +661,7 @@
     return{type:'background',text:'son humeur de fond et le rythme de sa journée'};
   }
   function emotionSync(c,conv,causeType,causeText,meaningful){
-    if(!c)return null;conv=conv||latestConversation(c);const e=emotion(c,conv),f=fondOf(c),now=Date.now();
+    if(!c)return null;if(presenceDormant(c)){c.emotion={};return null;}conv=conv||latestConversation(c);const e=emotion(c,conv),f=fondOf(c),now=Date.now();
     const fam=(conv&&conv.mood)||f.fam||'calme',nu=(conv&&conv.nu)||'',lvl=Math.max(1,Math.min(5,Number(conv&&conv.lvl)||Number(f.lvl)||2));
     const changed=e.family!==fam||e.nuance!==nu;
     if(changed){e.family=fam;e.nuance=nu;e.startedAt=now;e.lastTransitionAt=now;meaningful=true}
@@ -705,7 +741,7 @@
   }
   function lifeRecent(c,hours){const cut=Date.now()-(Number(hours)||12)*3600000;return lifeTrail(c).filter(x=>Number(x.until||x.since)>=cut).slice(-5)}
   function updateActivity(c,force){
-    if(!c)return null;const now=nowTs(),p=presence(c);c.life=c.life&&typeof c.life==='object'?c.life:{};
+    if(!c)return null;if(presenceDormant(c)){c.life={};const fp=presence(c);if(fp){fp.frozen=true;fp.focus='';fp.thought='';fp.motive='';fp.nextInitiativeAt=0}return null}const now=nowTs(),p=presence(c);c.life=c.life&&typeof c.life==='object'?c.life:{};
     let curLife=c.life,created=false,completed=[];
     if(!curLife.name||!Number(curLife.since)||!Number(curLife.until)){
       curLife=lifeMakeBlock(c,now,curLife.name||'');created=true;
@@ -735,7 +771,7 @@
       (recent?'Plus tôt dans les dernières heures : '+recent+'. ':'')+'Ce sont des éléments de continuité quotidienne, pas des sujets à réciter ni des événements extraordinaires.'}
 
   function presenceUpdate(c,force,conv){
-    const p=presence(c);if(!p)return null;const now=Date.now(),previousObserved=Number(p.lastObservedAt)||Number(p.updatedAt)||now;
+    const p=presence(c);if(!p)return null;if(presenceDormant(c)){p.frozen=true;p.focus='';p.thought='';p.motive='';p.nextInitiativeAt=0;p.offlineGapMs=0;p.updatedAt=0;p.lastObservedAt=0;return p}p.frozen=false;const now=Date.now(),previousObserved=Number(p.lastObservedAt)||Number(p.updatedAt)||now;
     const gapObserved=Math.max(0,now-previousObserved);p.offlineGapMs=gapObserved;
     if(gapObserved>=45*60000&&(!p.lastGapEventTs||now-p.lastGapEventTs>30*60000)){
       const crossed=!sameDay(previousObserved,now),detail=(crossed?'Une coupure avec changement de jour · ':'Coupure · ')+durLabel(gapObserved);
@@ -756,12 +792,13 @@
   /* Décision locale d'initiative. Les règles utilisateur restent l'autorité ;
      cette couche ajoute seulement la question : "a-t-elle une raison maintenant ?" */
   function initiativeDecision(c,conv){
+    if(presenceDormant(c))return{allow:false,score:0,reason:'présence en sommeil jusqu’à la fin de l’Éveil',category:'dormant',ts:Date.now()};
     conv=conv||latestConversation(c);const p=presenceUpdate(c,false,conv);if(!p)return{allow:false,score:0,reason:'aucun état disponible',category:'none',ts:Date.now()};
     const now=Date.now(),lastAny=lastContactMsg(c),gap=lastAny?Math.max(0,now-lastAny.ts):24*3600000,st=schedState(c);let score=45;
     score+=(p.connection-50)*.34+(p.curiosity-50)*.16+(p.energy-50)*.10-(p.autonomy-50)*.22;
     if(gap<45*60000)score-=35;else if(gap<2*3600000)score-=20;else if(gap<5*3600000)score-=8;else if(gap>=10*3600000&&gap<18*3600000)score+=8;else if(gap>=18*3600000)score+=14;
     if(st==='sleep')score-=100;else if(st==='work')score-=18;
-    const sinceInit=now-Number(p.lastInitiativeAt||0);if(p.lastInitiativeAt&&sinceInit<2*3600000)score-=45;else if(p.lastInitiativeAt&&sinceInit<5*3600000)score-=20;else if(p.lastInitiativeAt&&sinceInit<10*3600000)score-=8;
+    let lastInit=Number(p.lastInitiativeAt||0);if(lastInit>now+60000){if(!p.nextInitiativeAt)p.nextInitiativeAt=lastInit;p.lastInitiativeAt=0;lastInit=0}const sinceInit=now-lastInit;if(lastInit&&sinceInit<2*3600000)score-=45;else if(lastInit&&sinceInit<5*3600000)score-=20;else if(lastInit&&sinceInit<10*3600000)score-=8;
     if(p.focus==='curiosité')score+=7;if(p.focus==='musique')score+=5;if(p.focus==='proximité')score+=5;if(p.focus==='se recentrer')score-=12;if(p.focus==='repos')score-=30;
     /* 3.3.1 : l'activité influence la présence, mais ne pousse plus à écrire ni à devenir un sujet par défaut. */
     const slot=Math.floor(now/(30*60000)),jitter=(lifeHash(String(c.id||'')+'|initiative|'+slot)%1100)/100-5.5;score+=jitter;score=Math.round(score);
@@ -775,6 +812,7 @@
     const allow=score>=55&&st!=='sleep';const d={allow,score,reason,category,ts:now,gapMs:gap};p.lastDecision=d;p.lastDecisionTs=now;return d;
   }
   function presenceBlock(c,conv){
+    if(presenceDormant(c))return'';
     const p=presenceUpdate(c,false,conv),life=c&&c.life||{},e=emotionSync(c,conv);if(!p)return'';const recentLife=activityContinuityText(c);
     return '\n\nPRÉSENCE INTÉRIEURE — continuité, pas une consigne à réciter\n'+
       'Énergie '+pLevel(p.energy)+' ; envie de contact '+pLevel(p.connection)+' ; curiosité '+pLevel(p.curiosity)+' ; besoin d’autonomie '+pLevel(p.autonomy)+'.\n'+
@@ -785,8 +823,8 @@
       'Ces états servent à éviter une personnalité plate. Ils ne t’obligent ni à parler de toi, ni à écrire, ni à être disponible. Ne les annonce jamais comme des jauges et ne récite pas la cause de ton humeur.';
   }
   function presenceInitiative(c,conv){initiativeDecision(c,conv);return''}
-  function presenceScheduled(c,motive,at){const p=presence(c);if(!p)return;p.lastInitiativeAt=Number(at)||Date.now();p.lastInitiativeMotive=String(motive||p.motive||'').slice(0,240);pEvent(c,'initiative','Initiative préparée',p.lastInitiativeMotive,p.lastInitiativeAt)}
-  function presenceDelivered(c,motive,at){const p=presence(c);if(!p)return;p.lastInitiativeAt=Number(at)||Date.now();p.connection=pClamp(p.connection-18);pEvent(c,'initiative','Initiative envoyée',String(motive||p.lastInitiativeMotive||p.motive||''),p.lastInitiativeAt)}
+  function presenceScheduled(c,motive,at){if(presenceDormant(c))return;const p=presence(c);if(!p)return;const when=Number(at)||Date.now();p.nextInitiativeAt=when;p.lastInitiativeMotive=String(motive||p.motive||'').slice(0,240);pEvent(c,'initiative','Initiative préparée',p.lastInitiativeMotive,Date.now())}
+  function presenceDelivered(c,motive,at){if(presenceDormant(c))return;const p=presence(c);if(!p)return;p.nextInitiativeAt=0;p.lastInitiativeAt=Number(at)||Date.now();p.connection=pClamp(p.connection-18);pEvent(c,'initiative','Initiative envoyée',String(motive||p.lastInitiativeMotive||p.motive||''),p.lastInitiativeAt)}
   window.holoPresenceInitiative=presenceInitiative;window.holoPresenceDecision=initiativeDecision;window.holoPresenceScheduled=presenceScheduled;window.holoPresenceDelivered=presenceDelivered;
   V2.presence={version:PRESENCE_VERSION,get:presence,update:presenceUpdate,event:pEvent,initiative:presenceInitiative,decision:initiativeDecision,emotion:emotionSync,life:updateActivity};
 
@@ -797,7 +835,7 @@
 
   const baseResumePresence=resumeHolophoneLifecycle;
   resumeHolophoneLifecycle=async function(){
-    try{const c=C();if(c){updateActivity(c,false);presenceUpdate(c,true,cur&&cur.cid===c.id?cur:null);await saveContacts()}}catch(e){}
+    try{const c=C();if(c&&!presenceDormant(c)){updateActivity(c,false);presenceUpdate(c,true,cur&&cur.cid===c.id?cur:null);await saveContacts()}}catch(e){}
     return await baseResumePresence();
   };
 
@@ -840,10 +878,10 @@
 
   function episodes(c){c.episodes=Array.isArray(c.episodes)?c.episodes:[];return c.episodes}
   function epEligibleMessages(conv){
-    /* 3.4.0 Prompt Diet : les gestes structurés ne deviennent pas des souvenirs
+    /* 3.5.1 Prompt Diet : les gestes structurés ne deviennent pas des souvenirs
        textuels. Leur libellé UI est utile à l'écran mais ne doit pas entraîner
        le style conversationnel ni polluer la mémoire longue. */
-    return (conv&&conv.msgs||[]).filter(m=>m&&(m.w==='v'||m.w==='character')&&!m.act&&!isBraindanceUiMessage(conv,m)&&String(m.t||'').trim());
+    return (conv&&conv.msgs||[]).filter(m=>m&&(m.w==='v'||m.w==='character')&&!m.act&&!isHoloDreamUiMessage(conv,m)&&String(m.t||'').trim());
   }
   function epTags(v){
     return [...new Set((Array.isArray(v)?v:[]).map(x=>String(x||'').trim().toLowerCase()).filter(x=>x.length>1).slice(0,8))];
@@ -906,7 +944,7 @@
     ['decision',/\b(decid|décid|choisi|choix|refuse|refus|promis|promesse|jamais|toujours|veux|voudrais|souhaite)\b/i],
     ['identite',/\b(prenom|prénom|nom|identite|identité|origine|cree|créé|creation|création|pseudonyme|surnom)\b/i],
     ['emotion',/\b(honte|peur|colere|colère|triste|angoiss|boulevers|effondr|malheure|heureux|desespoir|désespoir|disparaitre|disparaître)\b/i],
-    ['culture',/\b(film|cinema|cinéma|musique|morceau|album|livre|roman|jeu video|jeu vidéo|cyberpunk|braindance)\b/i],
+    ['culture',/\b(film|cinema|cinéma|musique|morceau|album|livre|roman|jeu video|jeu vidéo|cyberpunk|holodream)\b/i],
     ['projet',/\b(projet|construire|avenir|objectif|reve|rêve|plan|prévoit|prevoit)\b/i]
   ];
   function epLocalTags(msgs){
@@ -1014,6 +1052,7 @@
     clearTimeout(V2.timers['ep_'+conv.id]);
     V2.timers['ep_'+conv.id]=setTimeout(()=>epScanConversation(c,conv,{origin:'local-auto'}),2500);
   }
+  V2.scheduleEpisode=epSchedule;
   function epScore(ep,q){
     const W=tokens(q||''),T=tokens((ep.tags||[]).join(' ')+' '+(ep.sources||[]).map(s=>s.t).join(' '));
     let hit=0;W.forEach(w=>{if(T.has(w))hit++});
@@ -1111,7 +1150,7 @@
     const a=(conv&&conv.ai||[]).filter(m=>m&&m.role==='user').slice(-2);return a.map(m=>String(m.content||'')).join(' ').trim();
   }
   function visualContextNeeded(conv,q){const m=lastUserMessage(conv);return!!(m&&(m.img||m.imgId))||/\b(photo|image|selfie|avatar|visage|cheveu|yeux|corps|tatou|look|apparence|ressembl|montre|voir)\b/i.test(noAcc(q))}
-  function mediaContextNeeded(q){return/\b(photo|image|selfie|galerie|musique|morceau|spotify|film|video|vidéo|braindance|bd|playlist|ecoute|écoute|montre)\b/i.test(noAcc(q))}
+  function mediaContextNeeded(q){return/\b(photo|image|selfie|galerie|musique|morceau|spotify|film|video|vidéo|holodream|bd|playlist|ecoute|écoute|montre)\b/i.test(noAcc(q))}
   function compactPersona(c,max){
     let out='',used=0;max=max||4300;for(const f of PER_FIELDS){const val=clipText((c.per&&c.per[f[0]])||'',900);if(!val)continue;const ch=(HEAD[f[0]]?HEAD[f[0]]+'\n':'')+val+'\n\n';if(used+ch.length>max)break;out+=ch;used+=ch.length}return out.trim();
   }
@@ -1124,13 +1163,13 @@
     return'\n\nMÉMOIRE LONGUE — UNIQUEMENT SOURCES CONSERVÉES\n'+take.map(e=>{
       if(e.ty==='socle')return'· [SOCLE PERSONA] '+e.t;
       if(e.ty==='grave')return'· [CITATION BRUTE ÉPINGLÉE] '+e.t;
-      return'· [VÉCU SAISI MANUELLEMENT PAR V — '+dayLabel(e.ts)+'] '+e.t;
+      return'· [VÉCU SAISI MANUELLEMENT PAR '+uName(c).toUpperCase()+' — '+dayLabel(e.ts)+'] '+e.t;
     }).join('\n')+'\nN’invente aucune conséquence qui ne figure pas dans ces sources.';
   }
   function crossThreadRawRecall(c,conv,q){
     if(!opt(c,'recall'))return'';const words=[...tokens(q||'')];if(!words.length)return'';const hits=[];
     CONVS.filter(v=>v.cid===c.id&&v.id!==conv.id&&!isMindArchived(c,v)).forEach(v=>(v.msgs||[]).forEach(m=>{
-      if(!m||!m.t||(m.w!=='v'&&m.w!=='character')||isBraindanceUiMessage(v,m))return;const T=tokens(m.t);let s=0;words.forEach(w=>{if(T.has(w))s++});if(s>=2)hits.push({s,m});
+      if(!m||!m.t||(m.w!=='v'&&m.w!=='character')||isHoloDreamUiMessage(v,m))return;const T=tokens(m.t);let s=0;words.forEach(w=>{if(T.has(w))s++});if(s>=2)hits.push({s,m});
     }));
     hits.sort((a,b)=>b.s-a.s||(b.m.ts||0)-(a.m.ts||0));const take=hits.slice(0,2);if(!take.length)return'';
     return'\n\nÉCHOS D’ANCIENS FILS — CITATIONS ORIGINALES\n'+take.map(x=>'· '+dayLabel(x.m.ts)+' — '+(x.m.w==='v'?uName(c):(characterName(c)))+' : « '+clipText(x.m.t,220)+' »').join('\n')+
@@ -1138,8 +1177,8 @@
   }
   function tinyMedia(c,q){
     let s='\n\nMÉDIAS FACULTATIFS\nTu peux laisser img, mus, pl et yt vides.';
-    s+=' Si V demande explicitement une photo, une image, un selfie ou te demande de lui montrer à quoi tu ressembles, renseigne TOUJOURS img : "selfie" pour toi, ou une courte description concrète pour une scène.';
-    s+=' Pour un morceau, mus vaut "Artiste — Titre". Pour proposer une playlist Spotify, pl contient son nom ou une requête courte permettant de la retrouver. Quand Vincent vient de te partager un morceau ou une playlist, réagis-y mais ne lui retransmets jamais ce même contenu en retour ; si tu veux répondre par un média, choisis-en un différent. Les GIF animés déjà présents dans ta galerie peuvent être envoyés exactement comme les autres images.';
+    s+=' Si '+uName(c)+' demande explicitement une photo, une image, un selfie ou te demande de lui montrer à quoi tu ressembles, renseigne TOUJOURS img : "selfie" pour toi, ou une courte description concrète pour une scène.';
+    s+=' Pour un morceau, mus vaut "Artiste — Titre". Pour proposer une playlist Spotify, pl contient son nom ou une requête courte permettant de la retrouver. Quand '+uName(c)+' vient de te partager un morceau ou une playlist, réagis-y naturellement ; Holophone gère séparément le moment où une éventuelle proposition musicale de ta part pourra devenir pertinente. Les GIF animés déjà présents dans ta galerie peuvent être envoyés exactement comme les autres images.';
     if(SPOT&&SPOT.coop&&SPOT.coop.id)s+=' Vous avez une playlist commune « '+clipText(SPOT.coop.name||(uName(c)+' × '+characterName(c)+' — Holophone'),80)+' ». Si tu proposes un morceau que TU veux vraiment y conserver, mets coop=true avec mus. Ne le fais pas pour chaque morceau.';
     if(mediaContextNeeded(q)){
       const gs=(c.gal||[]).filter(g=>g&&g.label).slice().sort((a,b)=>(a.last||0)-(b.last||0)).slice(0,4);
@@ -1166,32 +1205,203 @@
     return s;
   }
   function outputRules(c){
-    return'\n\nCONTRAT DE CONVERSATION\nRéponds en français comme '+(characterName(c))+' qui échange sur une messagerie : naturel, vivant, direct, pas administratif. 1 à 3 bulles en général. '+
-      'N’essaie pas de mettre en scène chaque réponse. Tu peux naturellement dire ce que tu fais, ce que tu ressens ou décrire quelque chose lorsque la conversation le demande ; évite seulement de transformer spontanément chaque tour en narration romanesque. '+
+    return'\n\nCONTRAT DE CONVERSATION\nRéponds en français comme '+(characterName(c))+' qui échange directement avec lui : naturel, vivant, direct, pas administratif. m contient normalement UNE seule parole continue ; garde les hésitations et respirations dans ce même texte au lieu de le découper en salve. '+
+      'm contient uniquement ce que '+characterName(c)+' DIT directement à '+uName(c)+'. Pas de description externe de la scène, pas de narration à la troisième personne, pas d’analyse clinique ou de posture de thérapeute sauf si '+uName(c)+' la demande explicitement. '+
+      'Tu peux dire naturellement ce que tu fais ou ressens à la première personne quand cela aide vraiment la conversation, sans transformer chaque tour en roman. '+
+      'Vous êtes deux adultes. Toute intimité éventuelle reste libre, réciproque et jamais présumée ; chacun garde ses limites et son droit de refuser. '+
       'Les interactions physiques structurées utilisent act lorsqu’une interaction autorisée est pertinente. act reste vide dans la majorité des tours. '+
       'Ne récite pas la mémoire et n’essaie pas de caser un souvenir à chaque réponse. Si tu ne sais pas, tu peux le dire. '+
       'Ne confonds jamais la vie de '+uName(c)+' avec celle de '+(characterName(c))+'. Les citations gardent toujours leur auteur. '+
-      'Le format JSON est imposé par l’API : m contient les bulles ; mood/lvl sont facultatifs ; img/mus/pl/yt seulement si cela vient naturellement ; act doit rester vide dans la majorité des tours. room peut contenir le nom exact d’une pièce du Refuge seulement lorsque ce contexte est réellement actif. refugeDecisionId, refugeDecision, refugeProposalName et refugeProposalDescription sont toujours présents dans le JSON : laisse-les à "" quand ils ne servent pas. Si le message contient une PROPOSITION POUR NOTRE REFUGE avec un ID, donne ton vrai avis dans m, recopie cet ID dans refugeDecisionId et mets refugeDecision à "accept" ou "refuse". coop=true uniquement avec mus quand tu choisis vraiment de garder ce morceau dans votre playlist commune ; att=true seulement si tu attends réellement une réponse.';
+      'Le format JSON est imposé par l’API : m reste un tableau pour compatibilité mais contient normalement une seule parole ; mood/lvl sont facultatifs ; img/mus/pl/yt seulement si cela vient naturellement ; act doit rester vide dans la majorité des tours. voice=true uniquement si une courte note vocale apporterait réellement quelque chose ; voiceIntent contient alors quelques mots d’intention et reste vide sinon. room peut contenir le nom exact d’une pièce du Refuge seulement lorsque ce contexte est réellement actif. refugeDecisionId, refugeDecision, refugeProposalName et refugeProposalDescription sont toujours présents dans le JSON : laisse-les à "" quand ils ne servent pas. awake est TOUJOURS un tableau : pendant l’Éveil, mets-y les IDs des intentions réellement résolues par TOUT ce qui a déjà été expliqué depuis le premier instant ; hors Éveil laisse awake=[]. Si une information donnée il y a plusieurs tours suffisait déjà, signale-la maintenant même si le dernier message parle d’autre chose. Si le message contient une PROPOSITION POUR NOTRE REFUGE avec un ID, donne ton vrai avis dans m, recopie cet ID dans refugeDecisionId et mets refugeDecision à "accept" ou "refuse". coop=true uniquement avec mus quand tu choisis vraiment de garder ce morceau dans votre playlist commune ; att=true seulement si tu attends réellement une réponse.';
   }
   sysPrompt=function(c,conv){
     conv=conv||cur;c=c||(conv?CONTACTS.find(x=>x.id===conv.cid):null);if(!c)throw new Error('personnage introuvable');
-    const U=uName(c),J=characterName(c),q=contextQuery(conv);let s='IDENTITÉ\nTu es '+J+(c.last?' '+c.last:'')+(c.age?' · '+c.age+' ans':'')+'. Tu échanges avec '+uDesc(c)+'. '+
-      (c.relation?'Votre relation déclarée : '+c.relation+'. ':'')+(c.job?'Ton métier : '+c.job+'. ':'')+'Vous êtes deux adultes.\n';
-    if((c.facts||'').trim())s+='\nFAITS STABLES ÉCRITS PAR V\n'+clipText(c.facts,1300)+'\n';
-    const per=compactPersona(c,4300);if(per)s+='\nPERSONNALITÉ\n'+per+'\n';
-    if(visualContextNeeded(conv,q)&&(c.look||'').trim())s+='\nAPPARENCE — utile pour ce tour visuel\n'+clipText(c.look,2400)+'\n';
+    const U=uName(c),J=characterName(c),q=contextQuery(conv),H=window.Holo351;
+    let s='IDENTITÉ\nTu es '+J+(c.last?' '+c.last:'')+(c.age?' · '+c.age+' ans':'')+'. Tu échanges avec '+uDesc(c)+'. ';
+    const rel=H&&H.relationText?H.relationText(c,U):(c.relation?'Votre relation déclarée : '+c.relation+'. ':'');
+    if(rel)s+=rel+' ';
+    if(c.job)s+='Ton métier : '+c.job+'. ';
+    s+='Vous êtes deux adultes. Les informations d’âge et d’identité déjà connues sont des faits de contexte, pas des hypothèses à redemander.\n';
+    if(USER&&String(USER.description||'').trim())s+='\nÀ PROPOS DE '+U.toUpperCase()+' — description fournie par '+U+'\n'+clipText(USER.description,2200)+'\n';
+    if((c.facts||'').trim())s+='\nFAITS STABLES ÉCRITS PAR '+U.toUpperCase()+'\n'+clipText(c.facts,1300)+'\n';
+    /* Holo400 moderne est la source de personnalité. L'ancienne fiche c.per reste
+       conservée pour migration/diagnostic mais ne doit plus contredire l'Esprit. */
+    const legacyPersonaArchived=!!(c.mind400&&c.mind400.legacyPersonaArchived),per=legacyPersonaArchived?'':compactPersona(c,4300);if(per)s+='\nPERSONNALITÉ LEGACY — compatibilité\n'+per+'\n';
+    {const look=(H&&H.appearanceText)?H.appearanceText(c):String(c.look||'').trim();if(visualContextNeeded(conv,q)&&look)s+='\nAPPARENCE — utile pour ce tour visuel\n'+clipText(look,2400)+'\n';}
     s+=sourceMemories(c,q);s+=epRelevantBlock(c,conv,q);s+=crossThreadRawRecall(c,conv,q);
     if(opt(c,'threads')&&(c.threads||'').trim())s+='\n\nINTENTION MANUELLE ÉVENTUELLE\n'+clipText(c.threads,380);
-    /* 3.4.0 Prompt Diet : la vie locale reste observable et pilote le timing,
-       mais n'est plus injectée comme mini-cerveau parallèle à chaque tour. */
-    s+=currentState(c,conv,q);s+=tinyRefuge(c,q);s+=tinyActions(c,conv,q);s+=tinyMedia(c,q);s+=outputRules(c);return s;
+    /* 3.5.1 : Origine, selfies et vocaux restent des garde-fous locaux. Ils
+       enrichissent le tour sans créer un second moteur conversationnel. */
+    if(H&&H.originPrompt)s+=H.originPrompt(c,U)||'';
+    s+=currentState(c,conv,q);s+=tinyRefuge(c,q);s+=tinyActions(c,conv,q);s+=tinyMedia(c,q);
+    if(H&&H.selfiePrompt)s+=H.selfiePrompt(c)||'';
+    if(H&&H.voicePrompt)s+=H.voicePrompt(c)||'';
+    s+=outputRules(c);
+    const mediaGuard=typeof mediaReplyGuardActive==='function'?mediaReplyGuardActive(conv):null;
+    if(mediaGuard&&mediaGuard.deferMusicReply&&(!V2.interactionContext||V2.interactionContext.kind!=='deferred-music')){
+      const labels=(mediaGuard.items||[]).map(x=>String(x.label||x.query||'morceau').slice(0,100)).filter(Boolean);
+      s+='\n\nPARTAGE SPOTIFY À L’INSTANT\n'+uName(c)+' vient de te faire écouter '+(labels.length?'« '+labels.join(' », « ')+' »':'un contenu Spotify')+'. Réagis maintenant naturellement à ce qu’il vient de partager, mais NE LUI ENVOIE AUCUN morceau ni playlist dans ce tour : mets impérativement mus="", pl="" et coop=false. Holophone pourra te redonner plus tard l’occasion de lui proposer quelque chose si cette envie est encore pertinente.';
+    }
+    return s;
   };
+
+  /* ---------- 4.7.1 Better Interactions : musique différée + activité de Scène ---------- */
+  const DEFERRED_MUSIC_MIN=5*60*1000,DEFERRED_MUSIC_MAX=10*60*1000,DEFERRED_MUSIC_EXPIRE=75*60*1000;
+  const MUSIC_LISTEN_MIN=45*1000,MUSIC_LISTEN_MAX=75*1000;
+  const deferredList=c=>{c.deferredIntents=Array.isArray(c.deferredIntents)?c.deferredIntents:[];return c.deferredIntents};
+  const deferredId=()=>('di_'+Date.now().toString(36)+'_'+uid()).slice(0,80);
+  function deferredSource(mu){
+    return{label:String(mu&&mu.label||'').slice(0,140),url:String(mu&&mu.url||'').slice(0,700),query:String(mu&&(mu.query||mu.uri)||'').slice(0,700),kind:String(mu&&mu.kind||'track').slice(0,24)};
+  }
+  function pendingDeferredMusic(c){return deferredList(c).filter(x=>x&&x.type==='music_reply'&&(x.status==='pending'||x.status==='retry'||x.status==='processing'))}
+  function setSceneActivityMusic(c,intent){
+    const now=Date.now(),duration=Math.round(MUSIC_LISTEN_MIN+Math.random()*(MUSIC_LISTEN_MAX-MUSIC_LISTEN_MIN));
+    c.sceneActivity={type:'music_listen',intentId:intent.id,startedAt:now,endsAt:now+duration};
+    try{if(window.HolophoneScene&&window.HolophoneScene.activityChanged)window.HolophoneScene.activityChanged(c)}catch(e){}
+  }
+  function clearExpiredSceneActivity(c){
+    const a=c&&c.sceneActivity;if(a&&a.endsAt&&Date.now()>=Number(a.endsAt)){c.sceneActivity=null;return true}return false;
+  }
+  function scheduleDeferredMusic(c,conv,mu){
+    if(!c||!conv||!mu)return null;const now=Date.now(),src=deferredSource(mu);
+    pendingDeferredMusic(c).forEach(x=>{x.status='superseded';x.resolvedAt=now;x.result='replaced-by-newer-share'});
+    const delay=Math.round(DEFERRED_MUSIC_MIN+Math.random()*(DEFERRED_MUSIC_MAX-DEFERRED_MUSIC_MIN));
+    const intent={id:deferredId(),type:'music_reply',status:'pending',createdAt:now,dueAt:now+delay,expiresAt:now+DEFERRED_MUSIC_EXPIRE,convId:conv.id,source:src,seed:null,attempts:0,lastError:'',resolvedAt:0,result:''};
+    const list=deferredList(c);list.push(intent);if(list.length>40)list.splice(0,list.length-40);
+    setSceneActivityMusic(c,intent);
+    trace('deferred.music.scheduled',{contactId:c.id,convId:conv.id,intentId:intent.id,dueInMs:delay,source:src});
+    saveContacts().catch(()=>{});return intent;
+  }
+  function intentById(c,id){return deferredList(c).find(x=>x&&String(x.id)===String(id))||null}
+  function latestContactConv(c,preferred){
+    const all=CONVS.filter(v=>v&&v.cid===c.id&&!v.mindArchived).sort((a,b)=>(typeof lastTs==='function'?lastTs(b):Number(b.created)||0)-(typeof lastTs==='function'?lastTs(a):Number(a.created)||0));
+    const p=preferred&&CONVS.find(v=>v&&v.id===preferred&&!v.mindArchived);
+    if(p&&(!all[0]||(typeof lastTs!=='function'||lastTs(p)>=lastTs(all[0])-2*60*1000)))return p;
+    return all[0]||p||null;
+  }
+  function deferredMusicDue(onlyContact){
+    const now=Date.now(),list=onlyContact?[onlyContact]:CONTACTS;
+    for(const c of list){
+      clearExpiredSceneActivity(c);
+      /* Une intention différée est une initiative de Présence : jamais pendant
+         Torpeur/Éveil. Elle reste persistée et repart dès que Présence est libre. */
+      if(c&&c.origin351&&c.origin351.presenceFrozen)continue;
+      const it=deferredList(c).find(x=>x&&x.type==='music_reply'&&(x.status==='pending'||x.status==='retry')&&Number(x.dueAt||0)<=now);
+      if(it)return{c,intent:it};
+    }
+    return null;
+  }
+  function deferredMusicPrompt(c,intent){
+    const src=intent.source||{},label=String(src.label||src.query||'le contenu Spotify partagé').slice(0,180);
+    return '\n\nINTENTION DIFFÉRÉE — MUSIQUE\nIl y a quelques minutes, '+uName(c)+' t’a fait écouter « '+label+' ». Tu avais eu le temps de le recevoir sans lui renvoyer immédiatement une autre musique. Décide MAINTENANT, en tenant compte de tout ce qui s’est passé depuis, si tu as réellement envie de lui proposer à ton tour un morceau ou une playlist. Si le moment n’est plus pertinent, laisse mus et pl vides. Si tu proposes quelque chose : choisis UN seul contenu, différent de celui reçu et différent de ce que tu as déjà envoyé récemment. Tu peux mettre dans m une seule phrase très courte et naturelle qui accompagne ce partage. N’envoie ni image, ni interaction physique, ni événement Refuge dans ce tour différé. coop peut être true uniquement si le morceau mérite réellement votre playlist commune.';
+  }
+  async function resolveDeferredMusic(c,intent,o){
+    let media=null,kind='';
+    if(o.mus){const mu=musResolve(c,o.mus);if(mu)media=mu,kind='track'}
+    if(!media&&o.pl){
+      let pl=null;try{if(spOn())pl=await spResolvePlaylist(o.pl)}catch(e){}
+      if(pl)media={label:pl.label,url:pl.url,kind:'playlist',query:pl.uri||pl.url,own:true},kind='playlist';
+      else{const q=String(o.pl||'').trim();if(q)media={label:q.slice(0,80),url:'https://open.spotify.com/search/'+encodeURIComponent(q),kind:'playlist',query:q,own:false},kind='playlist'}
+    }
+    if(!media)return null;
+    if(intent.source&&typeof sameMusic==='function'&&sameMusic(media,intent.source))return null;
+    const g=typeof musicGuard==='function'?musicGuard(c,media,Date.now()):{ok:true};if(!g.ok)return null;
+    return{media,kind};
+  }
+  async function processDeferredMusic(c,intent){
+    const now=Date.now();
+    if(!intent||!(intent.status==='pending'||intent.status==='retry'))return false;
+    if(intent.expiresAt&&now>Number(intent.expiresAt)){intent.status='expired';intent.resolvedAt=now;intent.result='expired';await saveContacts();trace('deferred.music.expired',{intentId:intent.id});return true}
+    const conv=latestContactConv(c,intent.convId);if(!conv){intent.status='failed';intent.resolvedAt=now;intent.result='no-conversation';await saveContacts();return true}
+    intent.status='processing';intent.attempts=(Number(intent.attempts)||0)+1;intent.lastError='';await saveContacts();
+    const trigger='[INTENTION DIFFÉRÉE MUSIQUE '+intent.id+' : '+uName(c)+' a partagé « '+String(intent.source&&intent.source.label||'un contenu Spotify').slice(0,160)+' » il y a quelques minutes. Réévalue maintenant si tu souhaites lui proposer quelque chose à ton tour.]';
+    conv.ai.push({ts:now,role:'user',content:trigger,internalDeferred:true,deferredIntentId:intent.id});
+    const oldCtx=V2.interactionContext;V2.interactionContext={conv,kind:'deferred-music',deferredIntentId:intent.id};
+    try{
+      const raw=await callModel(sysPrompt(c,conv)+deferredMusicPrompt(c,intent),conv.ai.slice(-20));
+      const o=parseAI(raw);
+      o.img='';o.yt='';o.act='';o.room='';o.refugeDecisionId='';o.refugeDecision='';o.refugeProposalName='';o.refugeProposalDescription='';o.voice=false;o.voiceIntent='';
+      const pick=await resolveDeferredMusic(c,intent,o);
+      if(!pick){
+        intent.status='skipped';intent.resolvedAt=Date.now();intent.result='no-relevant-media';
+        conv.ai.push({ts:Date.now(),role:'assistant',content:canonAI({...o,m:[],mus:'',pl:'',coop:false}),internalDeferred:true,deferredIntentId:intent.id});
+        await saveContacts();await saveConvs();trace('deferred.music.skipped',{intentId:intent.id,convId:conv.id});return true;
+      }
+      const ts=Date.now(),line=(Array.isArray(o.m)?o.m:[]).map(x=>String(x||'').trim()).filter(Boolean)[0]||'';
+      if(line)conv.msgs.push({w:'character',t:line.slice(0,900),ts,deferredIntentId:intent.id});
+      conv.msgs.push({w:'character',mus:pick.media,ts:ts+(line?700:0),deferredIntentId:intent.id});
+      affTouch(c,'mus',pick.media.label,conv.mood||fondOf(c).fam,{url:pick.media.url||'',kind:pick.media.kind||'track',st:'ok'});
+      if(o.coop&&pick.media.kind==='track'&&SPOT.coop&&SPOT.coop.id){try{await spCoopAdd(pick.media.query||pick.media.url);pick.media.coop=true}catch(e){trace('deferred.music.coop.error',{intentId:intent.id,error:String(e.message||e)})}}
+      if(spOn()&&SPOT.auto&&pick.media.kind==='track'){try{await spPlay(pick.media.query||pick.media.url)}catch(e){trace('deferred.music.play.error',{intentId:intent.id,error:String(e.message||e)})}}
+      const canon={...o,m:line?[line]:[],mus:pick.media.kind==='track'?(pick.media.label||o.mus):'',pl:pick.media.kind==='playlist'?(pick.media.label||o.pl):'',img:'',yt:'',act:'',room:'',voice:false,voiceIntent:''};
+      conv.ai.push({ts:Date.now(),role:'assistant',content:canonAI(canon),internalDeferred:true,deferredIntentId:intent.id});
+      conv.unread=true;conv.bumps=(Number(conv.bumps)||0)+1;intent.status='sent';intent.resolvedAt=Date.now();intent.result=String(pick.media.label||'music').slice(0,180);
+      await saveContacts();await saveConvs();
+      try{epSchedule(c,conv);presenceUpdate(c,true,conv)}catch(e){}
+      try{if(window.Holo420&&window.Holo420.schedule)window.Holo420.schedule(c,conv)}catch(e){}
+      try{if(cur&&cur.id===conv.id&&window.HolophoneScene&&window.HolophoneScene.refresh)window.HolophoneScene.refresh()}catch(e){}
+      trace('deferred.music.sent',{intentId:intent.id,convId:conv.id,label:pick.media.label,kind:pick.media.kind});return true;
+    }catch(e){
+      intent.lastError=String(e&&e.message||e).slice(0,400);
+      if(intent.attempts<3){intent.status='retry';intent.dueAt=Date.now()+5*60*1000}else{intent.status='failed';intent.resolvedAt=Date.now();intent.result='error'}
+      await saveContacts();await saveConvs();trace('deferred.music.error',{intentId:intent.id,attempts:intent.attempts,error:intent.lastError});return true;
+    }finally{V2.interactionContext=oldCtx}
+  }
+
+  async function processDeferredDueNow(c){
+    if(!c)return false;
+    /* applyAwakeningEvidence() s'exécute alors que le tour courant peut encore
+       maintenir busy=true. On retente localement jusqu'à libération au lieu
+       de perdre le réveil d'une intention arrivée à échéance. */
+    if(busy||autoBusy){setTimeout(()=>processDeferredDueNow(c),1200);return false}
+    const due=deferredMusicDue(c);if(!due)return false;
+    autoBusy=true;try{return await processDeferredMusic(due.c,due.intent)}finally{autoBusy=false}
+  }
+  V2.processDeferredDueNow=processDeferredDueNow;
+
+  if(typeof mediaReplyGuardAdd==='function'&&!mediaReplyGuardAdd.__h460){
+    const baseMediaReplyGuardAdd460=mediaReplyGuardAdd;
+    mediaReplyGuardAdd=function(conv,mu){
+      baseMediaReplyGuardAdd460(conv,mu);
+      try{
+        const c=CONTACTS.find(x=>x.id===(conv&&conv.cid));if(!c||!conv||!mu)return;
+        const intent=scheduleDeferredMusic(c,conv,mu);
+        if(intent&&conv.mediaReplyGuard){conv.mediaReplyGuard.deferMusicReply=true;conv.mediaReplyGuard.deferredIntentId=intent.id;saveConvs().catch(()=>{})}
+      }catch(e){trace('deferred.music.schedule.error',{error:String(e&&e.message||e)})}
+    };
+    mediaReplyGuardAdd.__h460=true;
+  }
+  if(typeof suppressSharedMediaEcho==='function'&&!suppressSharedMediaEcho.__h460){
+    const baseSuppressSharedMediaEcho460=suppressSharedMediaEcho;
+    suppressSharedMediaEcho=async function(c,conv,o){
+      const g=typeof mediaReplyGuardActive==='function'?mediaReplyGuardActive(conv):null;
+      if(g&&g.deferMusicReply){
+        const attempted={mus:String(o&&o.mus||'').trim(),pl:String(o&&o.pl||'').trim()};
+        const it=intentById(c,g.deferredIntentId);if(it&&(attempted.mus||attempted.pl)){it.seed=attempted;saveContacts().catch(()=>{})}
+        if(o){o.mus='';o.pl='';o.coop=false}
+        if(attempted.mus||attempted.pl){conv.ai.push({ts:Date.now(),role:'user',content:'[BETTER INTERACTIONS 4.7.1 : ta proposition musicale immédiate a été retenue. Holophone te redonnera plus tard l’occasion de décider si tu veux encore la partager.]',internalDeferred:true,deferredIntentId:g.deferredIntentId||''});await saveConvs()}
+        return[];
+      }
+      return await baseSuppressSharedMediaEcho460(c,conv,o);
+    };
+    suppressSharedMediaEcho.__h460=true;
+  }
+  if(typeof autoTick==='function'&&!autoTick.__h460){
+    const baseAutoTick460=autoTick;
+    autoTick=async function(){
+      if(!API.key||busy||autoBusy||document.hidden)return;
+      const due=deferredMusicDue();
+      if(due){autoBusy=true;try{await processDeferredMusic(due.c,due.intent)}finally{autoBusy=false}return}
+      return await baseAutoTick460();
+    };
+    autoTick.__h460=true;
+  }
 
   /* generateContent de secours pour les autres fournisseurs et tâches internes.
      Les conversations Gemini ignorent cet historique : previous_interaction_id
      transporte désormais le fil côté serveur. */
   aiWithTime=function(conv,n){
-    const all=(conv&&conv.ai||[]).filter(m=>m&&(m.role==='user'||m.role==='assistant')&&!isBraindanceInternalAi(m)).slice(-10);
+    const all=(conv&&conv.ai||[]).filter(m=>m&&(m.role==='user'||m.role==='assistant')&&!isHoloDreamInternalAi(m)).slice(-10);
     return all.map(m=>({role:m.role,content:clipText(m.content||'',1800),img:m.img,ts:m.ts||0}));
   };
 
@@ -1203,7 +1413,7 @@
     if(!words.length)return'';
     const recent=new Set((conv.msgs||[]).slice(-20).map(m=>m.ts)),hits=[];
     CONVS.filter(v=>v.cid===c.id&&!isMindArchived(c,v)).forEach(v=>(v.msgs||[]).forEach(m=>{
-      if(!m.t||m.w==='sys'||recent.has(m.ts)||isBraindanceUiMessage(v,m))return;
+      if(!m.t||m.w==='sys'||recent.has(m.ts)||isHoloDreamUiMessage(v,m))return;
       const t=noAcc(m.t);let sc=0;words.forEach(w=>{if(t.includes(w))sc++});
       if(sc)hits.push({sc,m});
     }));
@@ -1334,7 +1544,7 @@
 
   /* ---------- snapshots automatiques ---------- */
   function snapshotContacts(){return CONTACTS.map(c=>{const x=copy(c);(x.av||[]).forEach(a=>{if(a.fid)delete a.src});(x.gal||[]).forEach(g=>{if(g.fid)delete g.src});(x.toys||[]).forEach(t=>{if(t.fid)delete t.src});return x})}
-  function snapshotData(){return{app:'holophone-auto-snapshot',v:4,schemaVersion:3200,appVersion:APPV,date:new Date().toISOString(),rev:REV,contacts:snapshotContacts(),convs:copy(CONVS),auto:copy(AUTO),gen:copy(GEN),user:copy(USER),theme:copy(THEME),actions:copy(ACTCFG),braindance:copy(BDCFG),startup:copy(STARTCFG),audioLibrary:copy(AUDIOCFG),v2:copy(V2.cfg),api:{prov:API.prov,model:API.model,base:API.base,think:API.think,safe:API.safe},voice:{...copy(VOICE),key:''},search:{...copy(SEARCH),key:''},spot:{id:SPOT.id,dev:SPOT.dev,auto:SPOT.auto}}}
+  function snapshotData(){return{app:'holophone-auto-snapshot',v:4,schemaVersion:3200,appVersion:APPV,date:new Date().toISOString(),rev:REV,contacts:snapshotContacts(),convs:copy(CONVS),auto:copy(AUTO),gen:copy(GEN),user:copy(USER),theme:copy(THEME),actions:copy(ACTCFG),holodream:copy(BDCFG),startup:copy(STARTCFG),audioLibrary:copy(AUDIOCFG),v2:copy(V2.cfg),api:{prov:API.prov,model:API.model,base:API.base,think:API.think,safe:API.safe},voice:{...copy(VOICE),key:''},search:{...copy(SEARCH),key:''},spot:{id:SPOT.id,dev:SPOT.dev,auto:SPOT.auto}}}
   async function fsRead(path){const F=CAP().Filesystem;if(!F||!F.readFile)return null;try{const r=await F.readFile({path,directory:'DATA',encoding:'utf8'});return r&&r.data?String(r.data):null}catch(e){return null}}
   async function fsWrite(path,data){const F=CAP().Filesystem;if(!F||!F.writeFile)throw new Error('Filesystem indisponible');return F.writeFile({path,data,directory:'DATA',encoding:'utf8',recursive:true})}
   async function autoBackup(force){if(!isNative()||!V2.cfg.autoBackup)return false;const now=Date.now();if(!force&&V2.lastAutoBackup&&now-V2.lastAutoBackup<6*3600000&&REV<=V2.lastAutoBackup)return false;
@@ -1348,7 +1558,7 @@
     CONTACTS=o.contacts||[];CONVS=o.convs||[];
     if(o.auto)Object.assign(AUTO,o.auto);if(o.gen)Object.assign(GEN,o.gen);if(o.user)Object.assign(USER,o.user);if(o.theme)Object.assign(THEME,o.theme);
     if(o.actions){ACTCFG=o.actions;normalizeActions()}
-    if(o.braindance){Object.assign(BDCFG,o.braindance);bdNormalizeCfg()}
+    if(o.holodream){Object.assign(BDCFG,o.holodream);bdNormalizeCfg()}
     if(o.startup)Object.assign(STARTCFG,o.startup);if(o.audioLibrary)Object.assign(AUDIOCFG,o.audioLibrary);
     if(o.v2)Object.assign(V2.cfg,o.v2);
     if(o.api){API.prov=o.api.prov||API.prov;API.model=o.api.model||API.model;API.base=o.api.base||API.base;API.think=o.api.think||API.think;API.safe=o.api.safe}
@@ -1362,13 +1572,11 @@
 
   /* ---------- Sous le capot 2.0 ---------- */
   function injectHood(){
-    const cfg=q('#screenHood .cfg'),summary=q('#hoodSummary');if(!cfg||!summary||q('#v2Hood'))return;const box=document.createElement('div');box.id='v2Hood';box.innerHTML='<div class="sect">Tests directs</div><div class="v2-testgrid"><button class="mini g" id="v2TestAI">Tester IA</button><button class="mini g" id="v2TestVoice">Tester voix</button><button class="mini g" id="v2TestMic">Tester micro</button><button class="mini g" id="v2TestSpotify">Tester Spotify</button></div><div class="sect">Snapshots automatiques</div><div class="note" id="v2BackupState">—</div><div class="v2-snaprow"><button class="mini g" id="v2BackupNow">Créer maintenant</button><button class="mini att" id="v2BackupRestore">Restaurer le dernier</button></div><div class="sect">Télémétrie 2.0</div><div id="v2Trace"></div><div class="sect">Chronologie récente</div><div class="v2-timeline" id="v2Timeline"></div>';summary.parentNode.insertBefore(box,summary.nextSibling);
+    const cfg=q('#screenHood .cfg'),summary=q('#hoodSummary');if(!cfg||!summary||q('#v2Hood'))return;const box=document.createElement('div');box.id='v2Hood';box.innerHTML='<div class="sect">Tests directs</div><div class="v2-testgrid"><button class="mini g" id="v2TestAI">Tester IA</button><button class="mini g" id="v2TestVoice">Tester voix</button><button class="mini g" id="v2TestMic">Tester micro</button><button class="mini g" id="v2TestSpotify">Tester Spotify</button></div><div class="sect">Télémétrie 2.0</div><div id="v2Trace"></div><div class="sect">Chronologie récente</div><div class="v2-timeline" id="v2Timeline"></div>';summary.parentNode.insertBefore(box,summary.nextSibling);
     q('#v2TestAI').onclick=async()=>{flash(q('#hoodMsg'),'Test IA…','var(--teal)',30000);const oldCtx=V2.interactionContext;try{if(API.prov==='google')V2.interactionContext={conv:{id:'diag',cid:(C()&&C().id)||'',ai:[{role:'user',content:'Réponds uniquement par le mot OK.'}],msgs:[]},kind:'diagnostic'};const r=await callModel('Réponds uniquement par le mot OK.',[{role:'user',content:'Réponds uniquement par le mot OK.'}],null,null,undefined,{think:0,json:false});flash(q('#hoodMsg'),'IA OK · '+String(r).slice(0,60),'var(--teal)',16000)}catch(e){flash(q('#hoodMsg'),'IA KO · '+e.message,'var(--magenta)',30000)}finally{V2.interactionContext=oldCtx}};
     q('#v2TestVoice').onclick=async()=>{flash(q('#hoodMsg'),'Test voix…','var(--teal)',30000);try{if(VOICE.mode&&VOICE.mode!=='system'&&VOICE.key)await speakOnline('Test vocal Holophone deux point zéro.');else speakSystem('Test vocal Holophone deux point zéro.');flash(q('#hoodMsg'),'Voix déclenchée.','var(--teal)',12000)}catch(e){flash(q('#hoodMsg'),'Voix KO · '+e.message,'var(--magenta)',30000)}};
     q('#v2TestMic').onclick=async()=>{const P=voiceCapturePlugin();if(!P){flash(q('#hoodMsg'),'Micro KO · plugin absent','var(--magenta)',20000);return}try{const a=await P.ensurePermission();if(!a.granted)throw new Error('permission refusée');flash(q('#hoodMsg'),'Parle pendant 4 secondes…','var(--teal)',10000);let text='';const h=await P.addListener('partial',e=>{if(e&&e.text)text=e.text});await P.startListening({language:'fr-FR'});setTimeout(async()=>{try{await P.stopListening()}catch(e){}try{h.remove&&h.remove()}catch(e){}flash(q('#hoodMsg'),'Micro OK'+(text?' · « '+text.slice(0,90)+' »':''),'var(--teal)',16000)},4000)}catch(e){flash(q('#hoodMsg'),'Micro KO · '+e.message,'var(--magenta)',30000)}};
     q('#v2TestSpotify').onclick=async()=>{flash(q('#hoodMsg'),'Test Spotify…','var(--teal)',30000);try{const d=await spDevices();flash(q('#hoodMsg'),'Spotify OK · '+d.length+' appareil(s)','var(--teal)',16000)}catch(e){flash(q('#hoodMsg'),'Spotify KO · '+e.message,'var(--magenta)',30000)}};
-    q('#v2BackupNow').onclick=async()=>{flash(q('#hoodMsg'),'Snapshot…','var(--teal)',30000);const ok=await autoBackup(true);flash(q('#hoodMsg'),ok?'Snapshot créé.':'Snapshot impossible. ',ok?'var(--teal)':'var(--magenta)',16000);renderHood2()};
-    q('#v2BackupRestore').onclick=()=>askConfirm('Restaurer le dernier snapshot ?','Contacts, conversations et réglages non secrets reviendront à l’état du dernier snapshot. Les clés restent inchangées.','Restaurer',async()=>{try{await restoreSnapshot()}catch(e){flash(q('#hoodMsg'),'Restauration impossible · '+e.message,'var(--magenta)',30000)}});
   }
   function renderHood2(){
     const t=q('#v2Trace'),tl=q('#v2Timeline'),bs=q('#v2BackupState');if(!t)return;const r=V2.trace.lastRequest,e=V2.trace.lastError;
@@ -1377,14 +1585,20 @@
     if(r){t.append(hoodDetails('Dernier prompt système réellement envoyé',r.system));t.append(hoodDetails('Dernier historique envoyé',r.history));}
     if(V2.trace.lastRaw)t.append(hoodDetails('Dernière réponse brute',V2.trace.lastRaw));if(V2.trace.lastParsed)t.append(hoodDetails('Dernière réponse interprétée',V2.trace.lastParsed));
     const c=C();if(tl&&c){tl.innerHTML='';timeline(c).slice(-12).reverse().forEach(x=>{const d=document.createElement('div');d.className='v2-timeitem';const b=document.createElement('b');b.textContent=dayLabel(x.ts)+' '+hhmm(x.ts)+' · '+x.title;const i=document.createElement('i');i.textContent=x.detail||x.type;d.append(b,i);tl.appendChild(d)})}
-    if(bs)bs.textContent=V2.lastAutoBackup?'Dernier snapshot : '+new Date(V2.lastAutoBackup).toLocaleString('fr-FR'):'Aucun snapshot créé dans cette session.';
   }
   const baseBuildHood=buildHood;
   buildHood=async function(){await baseBuildHood();injectHood();renderHood2()};
 
   /* ---------- diagnostic enrichi ---------- */
   const baseMakeDiagnostic=makeDiagnostic;
-  makeDiagnostic=async function(){const d=await baseMakeDiagnostic();d.v2={config:{...V2.cfg},trace:copy(V2.trace),interactions:copy(V2.interactionStats),conversationStates:CONVS.filter(v=>v&&v.geminiInteractionId).map(v=>({id:v.id,cid:v.cid,interactionId:v.geminiInteractionId,model:v.geminiModel||'',updatedAt:v.geminiUpdatedAt||0,ageMs:v.geminiUpdatedAt?Date.now()-v.geminiUpdatedAt:0,turns:(v.geminiTurns||[]).length,lastInputTokens:Number(v.geminiLastInputTokens)||0,rotationCount:Number(v.geminiRotationCount)||0,lastRotation:v.geminiLastRotation||null,imageContextOldestTs:Number(v.geminiImageContextOldestTs)||0,imageContextAgeMs:v.geminiImageContextOldestTs?Date.now()-Number(v.geminiImageContextOldestTs):0,imageContextCount:Number(v.geminiImageContextCount)||0})),longMemory:{mode:'local-source-only',segmentation:'anchor-windows-v2',maxSourcesPerEpisode:EP_MAX_SOURCES,backgroundAiCalls:0,recovery:copy(V2.episodeRecovery),contacts:CONTACTS.map(c=>({id:c.id,count:episodes(c).length,episodes:episodes(c).map(ep=>({id:ep.id,convId:ep.convId,fromTs:ep.fromTs,toTs:ep.toTs,importance:ep.importance,tags:ep.tags,origin:ep.origin,sourceCount:(ep.sources||[]).length}))}))},spotifyFeatures:{playlistAuthRev:Number(SPOT.authRev)||0,coop:SPOT.coop?{id:SPOT.coop.id||'',name:SPOT.coop.name||'',collaborative:!!SPOT.coop.collaborative}:null},braindance:{engine:'dedicated-generateContent',api:'v1beta',thinking:'high',safety:'BLOCK_NONE-adjustable',chatBridge:'neutral-only',rawBlocksInChat:false,blocks:Number(BDCFG.blocks)||5,maxOutputTokens:Number(BDCFG.maxOutputTokens)||16384,modelPriority:['gemini-3.1-pro-preview','gemini-3.8-flash','gemini-3.5-flash'],instructionsChars:String(BDCFG.instructions||'').length,listCounts:{focus:(BDCFG.focus||[]).length,zones:(BDCFG.zones||[]).length,dynamics:(BDCFG.dynamics||[]).length,words:(BDCFG.words||[]).length},replays:(BDCFG.replays||[]).map(r=>({id:r.id,title:r.title,rating:r.rating,ts:r.ts,contactId:r.contactId,blockCount:r.blockCount,model:r.model||'',audioCachedBlocks:Number(r.audioCachedBlocks)||0,audioBytes:Number(r.audioBytes)||0,audioVoice:r.audioVoice||''})),last:window.__lastBraindance?copy(window.__lastBraindance):null},actions:{categories:(ACTCFG.categories||[]).length,count:allActions().length,actorName:ACTCFG.userActorName||'',replyPolicy:'no-identical-mirror · reply cooldown 90s · spontaneous cooldown 5min + 2 user turns'},reactionPolicy:'no-identical-standalone-echo',spotifyReplyPolicy:'no-echo-of-user-shared-track-or-playlist',refuge:(()=>{const c=C(),r=c&&ensureRefuge(c);return r?{name:r.name,rooms:r.rooms.length,currentRoom:(refugeCurrentRoom(c)||{}).name||'',autoEvents:!!r.autoEvents,eventCount:(r.events||[]).length,proposals:{pending:r.proposals.filter(p=>p.status==='pending').length,pendingFromV:r.proposals.filter(p=>p.status==='pending'&&p.by!=='character').length,pendingFromCharacter:r.proposals.filter(p=>p.status==='pending'&&p.by==='character').length,accepted:r.proposals.filter(p=>p.status==='accepted').length,rejected:r.proposals.filter(p=>p.status==='rejected').length,ideaDue:!!r.ideaDue,lastCharacterProposalTs:Number(r.lastCharacterProposalTs)||0,recent:r.proposals.slice(-8).map(p=>({id:p.id,by:p.by,status:p.status,kind:p.kind,summary:p.summary}))}}:null})(),security:{keystore:!!secureNative(),secretKeys:[...SECURE_KEYS]},autoBackup:{last:V2.lastAutoBackup},call:{phase:V2.callPhase,rms:V2.callRms,muted:V2.audioMuted},timeline:CONTACTS.map(c=>({id:c.id,items:timeline(c)})),activity:CONTACTS.map(c=>({id:c.id,life:copy(c.life||null),trail:copy(lifeRecent(c,24))})),presence:CONTACTS.map(c=>({id:c.id,state:copy(presenceUpdate(c,false,null)),emotion:copy(emotionSync(c,null)),decision:copy(presence(c).lastDecision||null)}))};return d};
+  makeDiagnostic=async function(){
+    const d=await baseMakeDiagnostic(),now=Date.now();
+    d.v2={config:{...V2.cfg},trace:copy(V2.trace),interactions:copy(V2.interactionStats),conversationStates:CONVS.filter(v=>v&&v.geminiInteractionId).map(v=>({id:v.id,cid:v.cid,interactionId:v.geminiInteractionId,model:v.geminiModel||'',updatedAt:v.geminiUpdatedAt||0,ageMs:v.geminiUpdatedAt?now-v.geminiUpdatedAt:0,turns:(v.geminiTurns||[]).length,lastInputTokens:Number(v.geminiLastInputTokens)||0,rotationCount:Number(v.geminiRotationCount)||0,lastRotation:v.geminiLastRotation||null,imageContextOldestTs:Number(v.geminiImageContextOldestTs)||0,imageContextAgeMs:v.geminiImageContextOldestTs?now-Number(v.geminiImageContextOldestTs):0,imageContextCount:Number(v.geminiImageContextCount)||0})),longMemory:{mode:'local-source-only',segmentation:'anchor-windows-v2',maxSourcesPerEpisode:EP_MAX_SOURCES,backgroundAiCalls:0,recovery:copy(V2.episodeRecovery),contacts:CONTACTS.map(c=>({id:c.id,count:episodes(c).length,episodes:episodes(c).map(ep=>({id:ep.id,convId:ep.convId,fromTs:ep.fromTs,toTs:ep.toTs,importance:ep.importance,tags:ep.tags,origin:ep.origin,sourceCount:(ep.sources||[]).length}))}))},spotifyFeatures:{playlistAuthRev:Number(SPOT.authRev)||0,coop:SPOT.coop?{id:SPOT.coop.id||'',name:SPOT.coop.name||'',collaborative:!!SPOT.coop.collaborative}:null},holodream:{engine:'dedicated-generateContent',api:'v1beta',thinking:'high',safety:'BLOCK_NONE-adjustable',chatBridge:'neutral-only',rawBlocksInChat:false,sceneIntegrated:true,refugeContext:'read-only',blockTarget:'760-1050 words depending on block count',povDefault:String(BDCFG.last&&BDCFG.last.pov||'persona'),diagnostic:'promptFeedback + finishReason + safetyRatings + usageMetadata + responseId/modelVersion',blocks:Number(BDCFG.blocks)||5,maxOutputTokens:Number(BDCFG.maxOutputTokens)||16384,modelConfigured:String(BDCFG.model||'auto'),availableModels:(BDCFG.availableModels||[]).length,modelsUpdatedAt:Number(BDCFG.modelsUpdatedAt)||0,modelPriority:(BDCFG.model&&BDCFG.model!=='auto')?[BDCFG.model]:['gemini-3.1-pro-preview','gemini-3.8-flash','gemini-3.5-flash'],instructionsChars:String(BDCFG.instructions||'').length,listCounts:{focus:(BDCFG.focus||[]).length,zones:(BDCFG.zones||[]).length,dynamics:(BDCFG.dynamics||[]).length,words:(BDCFG.words||[]).length},replays:(BDCFG.replays||[]).map(r=>({id:r.id,title:r.title,rating:r.rating,ts:r.ts,contactId:r.contactId,blockCount:r.blockCount,model:r.model||'',pov:r.pov||'persona',audioCachedBlocks:Number(r.audioCachedBlocks)||0,audioBytes:Number(r.audioBytes)||0,audioVoice:r.audioVoice||''})),last:(window.__lastHoloDream||window.__lastBraindance)?copy(window.__lastHoloDream||window.__lastBraindance):null},actions:{categories:(ACTCFG.categories||[]).length,count:allActions().length,actorName:ACTCFG.userActorName||'',replyPolicy:'no-identical-mirror · reply cooldown 90s · spontaneous cooldown 5min + 2 user turns'},reactionPolicy:'no-identical-standalone-echo',spotifyReplyPolicy:'react-now · mood-weighted reaction mode (lyrics≤8 words|melody|fit|relation) · taste signal · never-countershare-immediately · deferred-intent-5-to-10-min · 12h-repeat-guard',refuge:(()=>{const c=C(),r=c&&ensureRefuge(c);return r?{name:r.name,rooms:r.rooms.length,currentRoom:(refugeCurrentRoom(c)||{}).name||'',autoEvents:!!r.autoEvents,eventCount:(r.events||[]).length,proposals:{pending:r.proposals.filter(p=>p.status==='pending').length,pendingFromUser:r.proposals.filter(p=>p.status==='pending'&&p.by!=='character').length,pendingFromCharacter:r.proposals.filter(p=>p.status==='pending'&&p.by==='character').length,accepted:r.proposals.filter(p=>p.status==='accepted').length,rejected:r.proposals.filter(p=>p.status==='rejected').length,ideaDue:!!r.ideaDue,lastCharacterProposalTs:Number(r.lastCharacterProposalTs)||0,recent:r.proposals.slice(-8).map(p=>({id:p.id,by:p.by,status:p.status,kind:p.kind,summary:p.summary}))}}:null})(),security:{keystore:!!secureNative(),secretKeys:[...SECURE_KEYS]},decommissioned:{backup:true,restore:true,phoneCall:true},timeline:CONTACTS.map(c=>({id:c.id,items:timeline(c)})),activity:CONTACTS.map(c=>({id:c.id,life:copy(c.life||null),trail:copy(lifeRecent(c,24))})),presence:CONTACTS.map(c=>({id:c.id,state:copy(presenceUpdate(c,false,null)),emotion:copy(emotionSync(c,null)),decision:copy(presence(c).lastDecision||null)}))};
+    const voiceSessions=CONVS.flatMap(v=>(v.voiceSessions||[]).map(x=>({convId:v.id,cid:v.cid,id:x.id||'',agentId:x.agentId||'',startedAt:Number(x.startedAt)||0,endedAt:Number(x.endedAt)||0,turnCount:Number(x.turnCount||x.turns)||0,rawTagTurns:Number(x.rawTagTurns)||0,elevenConversationId:x.elevenConversationId||'',geminiBridge:x.geminiBridge||'',geminiBridgeAt:Number(x.geminiBridgeAt)||0,geminiInteractionId:x.geminiInteractionId||'',reason:x.reason||''})));
+    d.voiceLive={version:'4.7.1',provider:'ElevenAgents',agentConfigured:!!String(VOICE&&VOICE.agentId||'').trim(),agentId:String(VOICE&&VOICE.agentId||''),pendingContacts:CONTACTS.filter(c=>c&&c.voice450Pending).length,historyEntries:CONTACTS.reduce((n,c)=>n+(Array.isArray(c.voice450History)?c.voice450History.length:0),0),totalSessions:voiceSessions.length,pendingBridges:voiceSessions.filter(x=>['pending','retry','processing'].includes(String(x.geminiBridge||''))).length,deliveredBridges:voiceSessions.filter(x=>x.geminiBridge==='delivered').length,closedBridges:voiceSessions.filter(x=>['superseded','orphaned','closed'].includes(String(x.geminiBridge||''))).length,sessions:voiceSessions};
+    d.betterInteractions460={version:'4.7.1',deferredMusic:{minDelayMs:DEFERRED_MUSIC_MIN,maxDelayMs:DEFERRED_MUSIC_MAX,expiresAfterMs:DEFERRED_MUSIC_EXPIRE,pending:CONTACTS.reduce((n,c)=>n+pendingDeferredMusic(c).length,0),contacts:CONTACTS.map(c=>({id:c.id,intents:copy(deferredList(c))}))},sceneActivities:CONTACTS.map(c=>({id:c.id,activity:copy(c.sceneActivity||null),musicListenAvatars:(c.av||[]).map((a,i)=>a&&a.sceneActivity==='music_listen'?i:null).filter(i=>i!==null)})),sceneMedia:{unseen:CONVS.reduce((n,v)=>n+(v.msgs||[]).filter(m=>m&&m.w==='character'&&(m.img||m.imgId)&&m.sceneMediaUnseen&&!m.sceneSeenAt).length,0),seen:CONVS.reduce((n,v)=>n+(v.msgs||[]).filter(m=>m&&m.w==='character'&&(m.img||m.imgId)&&m.sceneSeenAt).length,0)},sceneSpeech:{wps:(typeof sceneSpeechCfg==='function'?sceneSpeechCfg().wps:6),wordByWord:true,punctuationBreath:true,holodream:true}};
+    return d;
+  };
 
   /* ---------- UI config voix / verrou ---------- */
   function injectVoiceUi(){const cfg=q('#screenVoice .cfg');if(!cfg||q('#v2Hands'))return;const sec=document.createElement('div');sec.innerHTML='<div class="sect">Appels</div><button class="chk" id="v2Hands"><span class="bx">✓</span><span class="lb2"><b>Mains libres expérimental</b><i>Après chaque réponse, Holophone réouvre automatiquement le micro. Le push-to-talk reste disponible.</i></span></button><div class="sect">Sortie audio des appels</div><select id="v2Route"><option value="speaker">Haut-parleur</option><option value="earpiece">Écouteur</option><option value="bluetooth">Bluetooth</option><option value="wired">Casque filaire / USB</option></select><div class="v2-callmode-note">Le routage est appliqué au mieux par Android ; les appareils réellement disponibles apparaissent pendant l’appel.</div>';cfg.appendChild(sec);
@@ -1397,6 +1611,8 @@
     if(!CONTACTS||!CONTACTS.length)return;V2.migrating=true;let changed=false;
     for(const c of CONTACTS){
       c.timeline=Array.isArray(c.timeline)?c.timeline:[];c.life=c.life||{};c.episodes=Array.isArray(c.episodes)?c.episodes:[];
+      if(!Array.isArray(c.deferredIntents)){c.deferredIntents=[];changed=true}else c.deferredIntents=c.deferredIntents.slice(-40);
+      if(clearExpiredSceneActivity(c))changed=true;
       if(!c.presence||Number(c.presence.version)!==PRESENCE_VERSION)changed=true;presence(c);
       if(!c.emotion||Number(c.emotion.version)!==EMOTION_VERSION)changed=true;emotion(c,null);
       if(!Array.isArray(c.lifeTrail)){c.lifeTrail=[];changed=true}
@@ -1407,7 +1623,7 @@
         CONVS.filter(v=>v.cid===c.id&&v.type==='call'&&!v.mindArchived).slice(-20).forEach(v=>timelineAdd(c,'call',convTitle(v),v.callSummary||'',v.created||nowTs(),{conv:v.id}));
       }
       updateActivity(c,false);
-      /* 3.4.0 : décontamination unique. Les libellés narratifs des gestes restent
+      /* 3.5.1 : décontamination unique. Les libellés narratifs des gestes restent
          visibles dans la conversation, mais cessent d'alimenter la mémoire longue.
          On repart également sur un nouvel Interaction ID : le serveur ne conserve
          ainsi pas les anciennes surcouches 3.2/3.3 comme exemples de style. */
@@ -1526,14 +1742,14 @@
   buildMem=function(){buildMemBeforeV21();injectMemorySourceUi()};
 
   const baseRefreshSysPresence=refreshSys;
-  refreshSys=function(){baseRefreshSysPresence();try{const c=C();if(c){const p=presenceUpdate(c,false,cur&&cur.cid===c.id?cur:null);if(q('#presenceMenuLabel'))q('#presenceMenuLabel').textContent='Vie de '+(characterName(c));if(q('#presenceState')&&p)q('#presenceState').textContent=((c.life&&c.life.name)||'présente')+' · '+p.focus}}catch(e){}};
+  refreshSys=function(){baseRefreshSysPresence();try{const c=C();if(c){const p=presenceUpdate(c,false,cur&&cur.cid===c.id?cur:null);if(q('#presenceMenuLabel'))q('#presenceMenuLabel').textContent='Présence de '+(characterName(c));if(q('#presenceState')&&p)q('#presenceState').textContent=((c.life&&c.life.name)||'présente')+' · '+p.focus}}catch(e){}};
 
   /* ---------- tableau de bord présence ---------- */
   function pPct(v){return Math.max(0,Math.min(100,Math.round(Number(v)||0)))}
   function pMetric(label,val){return'<div class="presencecell"><div class="plabel">'+label+'</div><div class="pval">'+pLevel(val)+'</div><div class="pmeter"><i style="width:'+pPct(val)+'%"></i></div></div>'}
   function presenceRender(){
     const c=C(),B=q('#presenceBody');if(!c||!B)return;const cv=cur&&cur.cid===c.id?cur:null,p=presenceUpdate(c,true,cv),life=c.life||{},e=emotionSync(c,cv),decision=initiativeDecision(c,cv);
-    q('#presenceTitle').textContent='Vie de '+(characterName(c));q('#presenceSub').textContent=p.focus||'présence intérieure';
+    q('#presenceTitle').textContent='Présence de '+(characterName(c));q('#presenceSub').textContent=p.focus||'état court terme';
     B.innerHTML='';
     const hero=document.createElement('div');hero.className='presencehero';hero.innerHTML='<b>'+((life.name||'Présente')+(life.since?' · depuis '+hhmm(life.since):''))+'</b><i>'+p.thought+'</i>';B.append(hero);
     const sh=document.createElement('div');sh.className='sect';sh.textContent='État intérieur';B.append(sh);
@@ -1560,19 +1776,37 @@
   }
   function wirePresenceUi(){const go=q('#goPresence'),back=q('#presenceBack');if(go&&!go.dataset.wired){go.dataset.wired='1';go.onclick=()=>{show(q('#screenPresence'));presenceRender()}}if(back&&!back.dataset.wired){back.dataset.wired='1';back.onclick=()=>{show(q('#screenSys'));refreshSys()}}}
 
+  function normalizeVoiceBridgeStates(){
+    const now=Date.now(),STALE=12*60*60*1000;let changed=false;
+    for(const conv of CONVS||[]){
+      if(!Array.isArray(conv&&conv.voiceSessions))continue;
+      for(const v of conv.voiceSessions){
+        if(!v||String(v.geminiBridge||'')!=='pending')continue;
+        const ended=Number(v.endedAt)||0;if(!ended||now-ended<STALE)continue;
+        const laterInteraction=Number(conv.geminiUpdatedAt)||0;
+        const hasLaterTurn=(conv.ai||[]).some(x=>x&&Number(x.ts)>ended+60000&&!x.voiceAgent);
+        if(laterInteraction>ended||hasLaterTurn){
+          v.geminiBridge='superseded';v.geminiBridgeAt=now;v.reason='stale-pending-normalized-v460';changed=true;
+        }
+      }
+    }
+    if(changed)saveConvs().catch(()=>{});
+    return changed;
+  }
+
   /* ---------- initialisation ---------- */
   async function whenBoot(){for(let i=0;i<120&&!bootReady;i++)await new Promise(r=>setTimeout(r,50));return bootReady}
   async function init(){
-    injectSecurityUi();injectCallTools();injectVoiceUi();await loadCfg();paintCfg();if(V2.cfg.biometric&&PIN.on&&q('#lock')&&q('#lock').classList.contains('on'))setTimeout(()=>bioUnlock(),250);
+    injectSecurityUi();/* 4.4.0 : appels téléphoniques et leur UI décommissionnés */await loadCfg();paintCfg();if(V2.cfg.biometric&&PIN.on&&q('#lock')&&q('#lock').classList.contains('on'))setTimeout(()=>bioUnlock(),250);
     try{V2.lastAutoBackup=parseInt((await Store.get('v2.backupLast'))||'0',10)||0}catch(e){}
-    await whenBoot();await migrateData();paintCfg();renderHood2();wirePresenceUi();
+    await whenBoot();await migrateData();normalizeVoiceBridgeStates();paintCfg();renderHood2();wirePresenceUi();
     try{V2.episodeRecovery=JSON.parse((await Store.get(EP_RECOVERY_KEY))||'null')}catch(e){V2.episodeRecovery=null}
     const c=C();if(c){updateActivity(c,false);presenceUpdate(c,true,cur&&cur.cid===c.id?cur:null);await saveContacts();if(q('#presenceState'))q('#presenceState').textContent=(c.life&&c.life.name?c.life.name:'présente')+' · '+presence(c).focus}
     setTimeout(async()=>{
       if(cur&&episodes(C()||{}).length===0)cur.episodeScanTs=0;
       await epRecoverCurrentOnce();
     },1800);
-    setTimeout(()=>autoBackup(false),3500);V2.timers.backup=setInterval(()=>autoBackup(false),30*60000);
+    V2.cfg.autoBackup=false;if(V2.timers.backup){clearInterval(V2.timers.backup);V2.timers.backup=null}
     V2.timers.life=setInterval(async()=>{const c=C();if(c){const before=c.life&&c.life.name;updateActivity(c,false);presenceUpdate(c,false,cur&&cur.cid===c.id?cur:null);if(c.life&&c.life.name!==before)await saveContacts()}},5*60000);
   }
   init();
