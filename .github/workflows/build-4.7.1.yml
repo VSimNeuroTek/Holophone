@@ -3,6 +3,7 @@ name: Build Holophone 4.7.1
 on:
   push:
     branches:
+      - main
       - v4.7.1-recovery
   workflow_dispatch:
 
